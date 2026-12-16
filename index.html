@@ -1,0 +1,1467 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Flyer Promotion staff entry: scan or type barcode, enter VAT RSP, add items with Next Item, then Submit." />
+    <link rel="icon" href="data:," />
+    <title>Flyer Promotion Staff Entry</title>
+    <!-- ZXing (classic UMD build) is loaded lazily by loadZxing() below for
+         camera barcode decoding where the browser has no built-in
+         BarcodeDetector, notably iPhone Safari. It is not a blocking head
+         script, so a slow CDN can never stall the entry page itself. -->
+    <style>
+      :root{
+        color-scheme:light dark;
+        --bg:#f4f6f3; --surface:#ffffff; --surface-alt:#e8eee9;
+        --text:#14201a; --dim:#5f6f66; --border:#d3ddd5;
+        --accent:#0b6e2f; --on-accent:#ffffff;
+        --amber:#ffc400; --on-amber:#231a00;
+        --danger:#c62828; --radius:14px;
+      }
+      @media (prefers-color-scheme:dark){
+        :root{
+          --bg:#0d130f; --surface:#17211a; --surface-alt:#1f2c22;
+          --text:#edf3ee; --dim:#9db3a4; --border:#2c3d30;
+          --accent:#35b45e; --on-accent:#06130a;
+          --danger:#ff7a6b;
+        }
+      }
+      *{box-sizing:border-box}
+      body{
+        margin:0; background:var(--bg); color:var(--text);
+        font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+        padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+      }
+      button,input{font:inherit}
+      button{cursor:pointer}
+      button:disabled{cursor:default;opacity:.6}
+      main{max-width:42rem;margin:0 auto;padding:0 1rem 2rem}
+      h1{font-size:1.45rem;font-weight:800;margin:1.1rem 0 .15rem;letter-spacing:-.01em}
+      .sub{margin:0;color:var(--dim);font-weight:600;font-size:.95rem}
+
+      .ticket-row{display:flex;align-items:center;gap:.75rem;margin-top:1rem}
+      .ticket{display:flex;align-items:center;gap:.75rem;background:var(--amber);color:var(--on-amber);
+        border-radius:var(--radius);padding:.5rem 1rem;flex-shrink:0}
+      .ticket .n{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1.9rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+      .ticket .t{font-size:.85rem;font-weight:800;line-height:1.2}
+      .ticket-note{color:var(--dim);font-weight:600;font-size:.9rem;margin:0}
+
+      .card{margin-top:1rem;background:var(--surface);border:1px solid var(--border);
+        border-radius:var(--radius);padding:1rem;display:grid;gap:1rem}
+      label{display:block;font-size:.82rem;font-weight:800;letter-spacing:.04em;
+        text-transform:uppercase;color:var(--dim);margin-bottom:.4rem}
+      label .opt{font-weight:600;text-transform:none;letter-spacing:0}
+      input[type="text"]{
+        width:100%;height:4rem;border:2px solid var(--border);border-radius:var(--radius);
+        background:var(--surface);color:var(--text);padding:0 1rem;
+        font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:1.25rem;font-weight:700;outline:none;
+      }
+      input[type="text"]::placeholder{font-family:inherit;color:var(--dim)}
+      input[type="text"]:focus{border-color:var(--accent)}
+      .barcode-row{display:flex;gap:.5rem}
+      .barcode-row input{flex:1;min-width:0}
+      .scan-btn{height:4rem;flex-shrink:0;display:flex;align-items:center;gap:.5rem;
+        background:var(--amber);color:var(--on-amber);border:0;border-radius:var(--radius);
+        padding:0 1.25rem;font-size:1.1rem;font-weight:800}
+      .scan-btn:active{opacity:.8}
+      .two-col{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+      @media (max-width:380px){ .two-col{grid-template-columns:1fr} }
+
+      .msg{margin:0;font-weight:700}
+      .msg.error{color:var(--danger)}
+      .msg.success{color:var(--accent)}
+      .msg.warning{background:color-mix(in srgb,var(--amber) 25%,transparent);border-radius:10px;padding:.6rem .75rem}
+
+      .actions{position:sticky;bottom:0;z-index:10;margin:0 -1rem;padding:.75rem 1rem calc(.75rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+        background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px)}
+      .actions-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+      .big-btn{height:4rem;border:0;border-radius:var(--radius);font-size:1.1rem;font-weight:800;
+        display:flex;align-items:center;justify-content:center;gap:.5rem}
+      .big-btn:active{opacity:.8}
+      .btn-next{background:var(--amber);color:var(--on-amber)}
+      .btn-submit{background:var(--accent);color:var(--on-accent)}
+      .btn-cancel{background:var(--surface);color:var(--text);border:2px solid var(--border)}
+
+      .list-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-top:.5rem}
+      .list-head h2{font-size:1.1rem;font-weight:800;margin:0}
+      .discard{min-height:2.75rem;background:none;border:0;color:var(--danger);
+        font-size:.9rem;font-weight:800;padding:0 .75rem}
+      .empty{margin-top:.75rem;border:2px dashed var(--border);border-radius:var(--radius);
+        padding:1.25rem 1rem;color:var(--dim);font-weight:600}
+      .output-bar{margin-top:.75rem;background:var(--surface);border:1px solid var(--border);
+        border-radius:var(--radius);padding:.85rem 1rem;display:grid;gap:.65rem}
+      .output-bar .output-title{margin:0;font-weight:800}
+      .output-bar .output-note{margin:0;color:var(--dim);font-size:.88rem;font-weight:600}
+      .download-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+      .download-btn{height:3.5rem;border:0;border-radius:var(--radius);font-size:1.05rem;font-weight:800;
+        display:flex;align-items:center;justify-content:center;gap:.5rem}
+      .download-btn:active{opacity:.8}
+      .btn-download{background:var(--amber);color:var(--on-amber)}
+      .btn-download-alt{background:var(--surface-alt);color:var(--text);border:2px solid var(--border)}
+      ul.items{list-style:none;margin:.75rem 0 0;padding:0;display:grid;gap:.5rem}
+      ul.items li{display:flex;align-items:center;gap:.5rem;background:var(--surface);
+        border:1px solid var(--border);border-radius:var(--radius);padding:.65rem}
+      ul.items li.editing{border:2px solid var(--amber)}
+      .num{width:2.25rem;height:2.25rem;flex-shrink:0;border-radius:999px;background:var(--surface-alt);
+        display:flex;align-items:center;justify-content:center;
+        font-family:ui-monospace,Menlo,monospace;font-size:.9rem;font-weight:800}
+      .item-main{flex:1;min-width:0}
+      .item-barcode{margin:0;font-family:ui-monospace,Menlo,monospace;font-size:1rem;font-weight:700;
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .item-detail{margin:0;color:var(--dim);font-size:.85rem;font-weight:600}
+      .dup{background:var(--amber);color:var(--on-amber);border-radius:4px;padding:.1rem .4rem;
+        font-size:.72rem;font-weight:800;margin-left:.5rem}
+      .small-btn{min-height:2.75rem;display:inline-flex;align-items:center;gap:.35rem;
+        border:2px solid var(--border);background:var(--surface);color:var(--text);
+        border-radius:10px;padding:0 .55rem;font-size:.88rem;font-weight:700}
+      .small-btn.danger{color:var(--danger)}
+      .small-btn:active{opacity:.75}
+
+      /* submitting / success */
+      .panel{margin-top:1.25rem;background:var(--surface);border:1px solid var(--border);
+        border-radius:var(--radius);padding:1.5rem 1rem;text-align:center}
+      .panel h2{margin:.75rem 0 .35rem;font-size:1.35rem;font-weight:800}
+      .panel p{margin:0;color:var(--dim);font-weight:600}
+      .check-badge{width:4.5rem;height:4.5rem;margin:0 auto;border-radius:999px;
+        background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
+      .progress-track{height:.8rem;border-radius:999px;background:var(--surface-alt);overflow:hidden;margin:1.1rem 0 .6rem}
+      .progress-fill{height:100%;background:var(--accent);border-radius:999px;transition:width .3s ease}
+      .panel .big-btn{width:100%;margin-top:1.25rem}
+      .panel .download-grid{margin-top:1.25rem}
+      .panel .download-btn{height:4rem}
+      .sent-list{list-style:none;margin:1rem 0 0;padding:0;text-align:left;display:grid;gap:.4rem}
+      .sent-list li{display:flex;justify-content:space-between;gap:1rem;background:var(--surface-alt);
+        border-radius:10px;padding:.55rem .8rem;font-weight:700}
+      .sent-list .b{font-family:ui-monospace,Menlo,monospace;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .sent-list .d{color:var(--dim);flex-shrink:0}
+
+      /* scanner overlay */
+      .scanner{position:fixed;inset:0;z-index:50;background:#000;color:#fff;display:flex;flex-direction:column}
+      .scanner[hidden]{display:none}
+      .scanner-view{position:relative;flex:1;overflow:hidden}
+      .scanner-view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+      .scanner-frame{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+      .scanner-frame .box{position:relative;width:82%;max-width:28rem;height:min(13rem,48vh);
+        border:2px solid rgba(255,255,255,.85);border-radius:1rem;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
+      .scanner-frame .line{position:absolute;left:1rem;right:1rem;top:50%;height:2px;background:rgba(239,68,68,.9)}
+      .scanner-status{position:absolute;top:0;left:0;right:0;padding:calc(1rem + env(safe-area-inset-top,0px)) 1rem 0;text-align:center;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+      .scanner-status .big{margin:0;font-size:1.15rem;font-weight:800}
+      .scanner-status .small{margin:.25rem auto 0;max-width:34rem;font-size:.88rem;font-weight:600;color:rgba(255,255,255,.9)}
+      .scanner-error{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 1.5rem}
+      .scanner-error p{max-width:28rem;text-align:center;font-size:1.15rem;font-weight:800;margin:0}
+      .scanner-bar{display:flex;flex-wrap:wrap;gap:.75rem;padding:1rem 1rem calc(1rem + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+      .scanner-bar button{height:3.75rem;border-radius:var(--radius);font-size:1.05rem;font-weight:800}
+      .scanner-close{flex:1 1 7rem;background:#fff;color:#000;border:0}
+      .scanner-tool{flex-shrink:0;background:transparent;color:#fff;border:2px solid rgba(255,255,255,.7);padding:0 1.1rem}
+      .scanner-tool:active{opacity:.75}
+      [hidden]{display:none !important}
+      @media (prefers-reduced-motion:reduce){ .progress-fill{transition:none} }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Flyer Promotion Entry</h1>
+      <p class="sub">For staff: add each promotion item, then Submit.</p>
+
+      <!-- Entry view -->
+      <div id="entryView">
+        <div class="ticket-row">
+          <div class="ticket" aria-label="Items added">
+            <span class="n" id="ticketCount">0</span>
+            <span class="t" id="ticketLabel">items<br />added</span>
+          </div>
+          <p class="ticket-note" id="ticketNote">
+            Next Item adds and clears for the next product. Submit sends everything together.
+          </p>
+        </div>
+
+        <section class="card" aria-label="Item entry">
+          <div>
+            <label for="barcode">Barcode *</label>
+            <div class="barcode-row">
+              <input id="barcode" type="text" placeholder="Scan or type" autocomplete="off"
+                     autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" />
+              <button type="button" class="scan-btn" id="scanBtn" aria-label="Scan barcode with camera">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M11 8v8M14 8v8M17 8v8"/></svg>
+                Scan
+              </button>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div>
+              <label for="vatRsp">VAT RSP *</label>
+              <input id="vatRsp" type="text" placeholder="0.00" inputmode="decimal"
+                     autocomplete="off" enterkeyhint="next" />
+            </div>
+            <div>
+              <label for="qty">QTYPERINVOICE <span class="opt">(optional)</span></label>
+              <input id="qty" type="text" placeholder="0 if blank" inputmode="decimal"
+                     autocomplete="off" enterkeyhint="done" />
+            </div>
+          </div>
+
+          <p class="msg" id="message" role="alert" hidden></p>
+        </section>
+
+        <div class="actions">
+          <div class="actions-grid" id="mainActions">
+            <button type="button" class="big-btn btn-next" id="nextBtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              Next Item
+            </button>
+            <button type="button" class="big-btn btn-submit" id="submitBtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              Submit
+            </button>
+          </div>
+          <div class="actions-grid" id="editActions" hidden>
+            <button type="button" class="big-btn btn-cancel" id="cancelEditBtn">Cancel Edit</button>
+            <button type="button" class="big-btn btn-submit" id="saveEditBtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              Save Item
+            </button>
+          </div>
+        </div>
+
+        <section aria-label="Items in this submission">
+          <div class="list-head">
+            <h2 id="listTitle">Items in this submission</h2>
+            <button type="button" class="discard" id="discardBtn" hidden>Discard All</button>
+          </div>
+          <div class="output-bar">
+            <p class="output-title">Download Output</p>
+            <div class="download-grid">
+              <button type="button" class="download-btn btn-download" id="downloadExcelBtn" disabled>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+                Excel
+              </button>
+              <button type="button" class="download-btn btn-download-alt" id="downloadCsvBtn" disabled>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+                CSV
+              </button>
+            </div>
+            <p class="output-note">Barcode | RSPPromotion | QTYPerInvoice — the items in this list, plus the item currently typed if filled.</p>
+          </div>
+          <p class="empty" id="emptyNote">
+            No items yet. Scan or type a barcode, enter the VAT RSP, then tap Next Item —
+            or tap Submit to send a single item. QTYPERINVOICE can stay blank; it is sent as 0.
+          </p>
+          <ul class="items" id="itemList"></ul>
+        </section>
+      </div>
+
+      <!-- Submitting view -->
+      <div id="submittingView" hidden>
+        <div class="panel" role="status" aria-live="polite">
+          <h2>Sending…</h2>
+          <p id="progressText">Submitting item 1 of 1</p>
+          <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+          <p>Please wait. Do not close this page.</p>
+        </div>
+      </div>
+
+      <!-- Success view -->
+      <div id="successView" hidden>
+        <div class="panel">
+          <div class="check-badge" aria-hidden="true">
+            <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          </div>
+          <h2 id="successTitle">Submitted</h2>
+          <p>Your items have been received. Thank you.</p>
+          <ul class="sent-list" id="sentList"></ul>
+          <div class="download-grid">
+            <button type="button" class="download-btn btn-download" id="sentExcelBtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+              Download Excel
+            </button>
+            <button type="button" class="download-btn btn-download-alt" id="sentCsvBtn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+              Download CSV
+            </button>
+          </div>
+          <button type="button" class="big-btn btn-submit" id="newEntryBtn">Start New Entry</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Camera scanner -->
+    <div class="scanner" id="scanner" role="dialog" aria-modal="true" aria-label="Scan barcode with camera" hidden>
+      <div class="scanner-view">
+        <video id="scannerVideo" playsinline muted autoplay></video>
+        <div class="scanner-frame" id="scannerFrame" aria-hidden="true">
+          <div class="box"><div class="line"></div></div>
+        </div>
+        <div class="scanner-status" id="scannerStatus">
+          <p class="big" id="scannerStatusBig">Starting camera…</p>
+          <p class="small" id="scannerStatusSmall" hidden>All barcode types: EAN, UPC, Code 128/39/93, ITF, Codabar, GS1 DataBar, QR, Data Matrix, PDF417, Aztec, MaxiCode. Fill the frame and hold steady.</p>
+        </div>
+        <div class="scanner-error" id="scannerError" hidden>
+          <p role="alert" id="scannerErrorText"></p>
+        </div>
+      </div>
+      <div class="scanner-bar">
+        <button type="button" class="scanner-close" id="scannerCloseBtn">Cancel</button>
+        <button type="button" class="scanner-tool" id="scannerPhotoBtn">Photo</button>
+        <button type="button" class="scanner-tool" id="scannerZoomBtn" aria-pressed="false" hidden>Zoom</button>
+        <button type="button" class="scanner-tool" id="scannerTorchBtn" aria-pressed="false" hidden>Torch Off</button>
+        <input type="file" id="scannerPhotoInput" accept="image/*" capture="environment" hidden />
+      </div>
+    </div>
+
+    <script>
+      "use strict";
+
+      /* Backend: the live Flyer Promotion Google Form. Each item is sent as
+         its own form response using the Item 1 fields, with the
+         "Next Item or Submit?" choice set to Submit. Entry IDs extracted
+         from the public form page (FB_PUBLIC_LOAD_DATA_) on 2026-12-16:
+           Item 1 - Barcode        entry.1520927642 (required)
+           Item 1 - VAT RSP        entry.1175620367 (required)
+           Item 1 - QTYPERINVOICE  entry.751593315  (optional, we send 0 if blank)
+           Next Item or Submit?    entry.703402282  ("Submit") */
+      var FORM_RESPONSE_URL =
+        "https://docs.google.com/forms/d/e/1FAIpQLSfEX1SiXhiQWXVpgoVoycyuss-zNTfDNK9m_mPJN3mfsUbufQ/formResponse";
+      var ENTRY = {
+        barcode: "entry.1520927642",
+        vatRsp: "entry.1175620367",
+        qty: "entry.751593315",
+        choice: "entry.703402282"
+      };
+
+      var items = [];           // {barcode:string, rsp:number, qty:number}
+      var lastSubmitted = [];   // items from the latest successful Submit, for output download
+      var editingIndex = null;
+      var duplicatePending = "";
+      var discardArmed = false;
+      var discardTimer = null;
+      var submitting = false;
+
+      var $ = function (id) { return document.getElementById(id); };
+      var barcodeEl = $("barcode"), rspEl = $("vatRsp"), qtyEl = $("qty");
+      var messageEl = $("message");
+
+      function fmtQty(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000); }
+      function fmtMoney(n) { return n.toFixed(2); }
+      function focusSoon(el) { setTimeout(function () { el.focus(); }, 40); }
+
+      function showMessage(kind, text) {
+        messageEl.hidden = false;
+        messageEl.className = "msg " + kind;
+        messageEl.textContent = text;
+      }
+      function clearMessage() { messageEl.hidden = true; messageEl.textContent = ""; }
+
+      function parseFields() {
+        var barcode = barcodeEl.value.trim();
+        if (!barcode) return { ok: false, field: barcodeEl, text: "Enter the barcode, or tap Scan." };
+        var rspText = rspEl.value.trim().replace(",", ".");
+        if (!rspText) return { ok: false, field: rspEl, text: "Enter the VAT RSP." };
+        if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(rspText)) {
+          return { ok: false, field: rspEl, text: "VAT RSP must be a number like 18 or 18.50." };
+        }
+        var qtyText = qtyEl.value.trim().replace(",", ".");
+        if (qtyText && !/^(\d+(\.\d{0,3})?|\.\d{1,3})$/.test(qtyText)) {
+          return { ok: false, field: qtyEl, text: "QTYPERINVOICE must be a number, or leave it blank for 0." };
+        }
+        return {
+          ok: true,
+          item: {
+            barcode: barcode, /* kept as text: leading zeros preserved */
+            rsp: Math.round(Number(rspText) * 100) / 100,
+            qty: qtyText ? Math.round(Number(qtyText) * 1000) / 1000 : 0
+          }
+        };
+      }
+
+      function duplicateWarning(code, againLabel) {
+        if (duplicatePending === code) return false;
+        duplicatePending = code;
+        showMessage("warning",
+          "Barcode " + code + " is already in this list. Tap " + againLabel + " again to add it anyway.");
+        return true;
+      }
+
+      function clearFields() {
+        barcodeEl.value = ""; rspEl.value = ""; qtyEl.value = "";
+        duplicatePending = ""; clearMessage();
+      }
+
+      function render() {
+        $("ticketCount").textContent = String(items.length);
+        $("ticketLabel").innerHTML = (items.length === 1 ? "item" : "items") + "<br>added";
+        $("ticketNote").textContent = editingIndex !== null
+          ? "Editing item " + (editingIndex + 1) + " — Save Item when done."
+          : "Next Item adds and clears for the next product. Submit sends everything together.";
+        $("listTitle").textContent =
+          "Items in this submission" + (items.length ? " (" + items.length + ")" : "");
+        $("discardBtn").hidden = items.length === 0;
+        $("emptyNote").hidden = items.length !== 0;
+        $("mainActions").hidden = editingIndex !== null;
+        $("editActions").hidden = editingIndex === null;
+        updateDownloadButtons();
+
+        var counts = {};
+        items.forEach(function (i) { counts[i.barcode] = (counts[i.barcode] || 0) + 1; });
+
+        var list = $("itemList");
+        list.innerHTML = "";
+        items.forEach(function (item, index) {
+          var li = document.createElement("li");
+          if (editingIndex === index) li.className = "editing";
+
+          var num = document.createElement("span");
+          num.className = "num"; num.textContent = String(index + 1);
+
+          var main = document.createElement("div");
+          main.className = "item-main";
+          var b = document.createElement("p");
+          b.className = "item-barcode"; b.textContent = item.barcode;
+          var d = document.createElement("p");
+          d.className = "item-detail";
+          d.textContent = "VAT RSP " + fmtMoney(item.rsp) + " · QTY " + fmtQty(item.qty);
+          if (counts[item.barcode] > 1) {
+            var dup = document.createElement("span");
+            dup.className = "dup"; dup.textContent = "Duplicate";
+            d.appendChild(dup);
+          }
+          main.appendChild(b); main.appendChild(d);
+
+          var editBtn = document.createElement("button");
+          editBtn.type = "button"; editBtn.className = "small-btn"; editBtn.textContent = "Edit";
+          editBtn.setAttribute("aria-label", "Edit item " + (index + 1) + ", barcode " + item.barcode);
+          editBtn.addEventListener("click", function () { startEdit(index); });
+
+          var delBtn = document.createElement("button");
+          delBtn.type = "button"; delBtn.className = "small-btn danger"; delBtn.textContent = "Delete";
+          delBtn.setAttribute("aria-label", "Delete item " + (index + 1) + ", barcode " + item.barcode);
+          delBtn.addEventListener("click", function () { deleteItem(index); });
+
+          li.appendChild(num); li.appendChild(main); li.appendChild(editBtn); li.appendChild(delBtn);
+          list.appendChild(li);
+        });
+      }
+
+      function onNextItem() {
+        var result = parseFields();
+        if (!result.ok) { showMessage("error", result.text); focusSoon(result.field); return; }
+        if (items.some(function (i) { return i.barcode === result.item.barcode; }) &&
+            duplicateWarning(result.item.barcode, "Next Item")) return;
+        items.push(result.item);
+        clearFields(); render(); focusSoon(barcodeEl);
+      }
+
+      function startEdit(index) {
+        var item = items[index];
+        if (!item) return;
+        editingIndex = index;
+        barcodeEl.value = item.barcode;
+        rspEl.value = fmtQty(item.rsp);
+        qtyEl.value = item.qty === 0 ? "" : fmtQty(item.qty);
+        duplicatePending = ""; clearMessage(); render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        focusSoon(barcodeEl);
+      }
+
+      function cancelEdit() {
+        editingIndex = null; clearFields(); render(); focusSoon(barcodeEl);
+      }
+
+      function onSaveEdit() {
+        if (editingIndex === null) return;
+        var result = parseFields();
+        if (!result.ok) { showMessage("error", result.text); focusSoon(result.field); return; }
+        var self = editingIndex;
+        if (items.some(function (i, idx) { return idx !== self && i.barcode === result.item.barcode; }) &&
+            duplicateWarning(result.item.barcode, "Save Item")) return;
+        items[editingIndex] = result.item;
+        editingIndex = null; clearFields(); render(); focusSoon(barcodeEl);
+      }
+
+      function deleteItem(index) {
+        items.splice(index, 1);
+        if (editingIndex === index) { editingIndex = null; clearFields(); }
+        else if (editingIndex !== null && editingIndex > index) editingIndex -= 1;
+        render();
+      }
+
+      /* ---------- output download (Excel / CSV) ----------
+         Heads are exactly Barcode | RSPPromotion | QTYPerInvoice.
+         The file is generated on the device from the items entered here;
+         it does not read back past submissions. */
+
+      function fieldsBlank() {
+        return !barcodeEl.value.trim() && !rspEl.value.trim() && !qtyEl.value.trim();
+      }
+
+      function updateDownloadButtons() {
+        var disabled = items.length === 0 && fieldsBlank();
+        $("downloadExcelBtn").disabled = disabled;
+        $("downloadCsvBtn").disabled = disabled;
+      }
+
+      function csvField(value) {
+        var s = String(value);
+        return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      function outputFilename(ext) {
+        var d = new Date();
+        function pad(n) { return (n < 10 ? "0" : "") + n; }
+        return "flyer-promotion-output-" + d.getFullYear() + pad(d.getMonth() + 1) +
+          pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + "." + ext;
+      }
+
+      function saveBlob(blob, filename) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      }
+
+      function downloadOutput(list, format) {
+        if (!list.length) return;
+        if (format === "csv") {
+          var lines = ["Barcode,RSPPromotion,QTYPerInvoice"];
+          list.forEach(function (item) {
+            lines.push([csvField(item.barcode), fmtQty(item.rsp), fmtQty(item.qty)].join(","));
+          });
+          saveBlob(new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"],
+            { type: "text/csv;charset=utf-8" }), outputFilename("csv"));
+        } else {
+          var rows = list.map(function (item) {
+            return "<tr><td class=\"b\">" + escapeHtml(item.barcode) + "</td><td>" +
+              fmtQty(item.rsp) + "</td><td>" + fmtQty(item.qty) + "</td></tr>";
+          }).join("");
+          var html = "<html xmlns:x=\"urn:schemas-microsoft-com:office:excel\">" +
+            "<head><meta charset=\"utf-8\"><style>" +
+            "td.b{mso-number-format:\"\\@\";}" + /* barcode as text: leading zeros kept */
+            "th{font-weight:bold;}</style></head><body><table>" +
+            "<tr><th>Barcode</th><th>RSPPromotion</th><th>QTYPerInvoice</th></tr>" +
+            rows + "</table></body></html>";
+          saveBlob(new Blob(["\ufeff" + html],
+            { type: "application/vnd.ms-excel;charset=utf-8" }), outputFilename("xls"));
+        }
+      }
+
+      function downloadCurrent(format) {
+        if (editingIndex !== null) {
+          showMessage("error", "Save or cancel the edit first, then download the output.");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+        if (fieldsBlank()) {
+          if (items.length === 0) {
+            showMessage("error", "Add an item first: scan or type a barcode and enter the VAT RSP.");
+            focusSoon(barcodeEl); return;
+          }
+          downloadOutput(items.slice(), format);
+          return;
+        }
+        var result = parseFields();
+        if (!result.ok) { showMessage("error", result.text); focusSoon(result.field); return; }
+        downloadOutput(items.concat([result.item]), format);
+      }
+
+      /* ---------- submission to the Google Form backend ---------- */
+
+      function buildPayload(item) {
+        var body = new URLSearchParams();
+        body.set(ENTRY.barcode, item.barcode);
+        body.set(ENTRY.vatRsp, fmtQty(item.rsp));
+        body.set(ENTRY.qty, fmtQty(item.qty)); /* blank QTY was stored as 0 */
+        body.set(ENTRY.choice, "Submit");
+        body.set(ENTRY.choice + "_sentinel", "");
+        body.set("fvv", "1");
+        body.set("pageHistory", "0");
+        body.set("submissionTimestamp", "-1");
+        return body;
+      }
+
+      function postItem(item) {
+        var controller = ("AbortController" in window) ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, 25000) : null;
+        return fetch(FORM_RESPONSE_URL, {
+          method: "POST",
+          mode: "no-cors", /* Google Forms sends no CORS headers; response is opaque */
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: buildPayload(item).toString(),
+          signal: controller ? controller.signal : undefined
+        }).then(function () {
+          if (timer) clearTimeout(timer);
+        }, function (err) {
+          if (timer) clearTimeout(timer);
+          throw err;
+        });
+      }
+
+      function setView(name) {
+        $("entryView").hidden = name !== "entry";
+        $("submittingView").hidden = name !== "submitting";
+        $("successView").hidden = name !== "success";
+        window.scrollTo({ top: 0 });
+      }
+
+      function onSubmit() {
+        if (submitting) return;
+        var currentBlank = !barcodeEl.value.trim() && !rspEl.value.trim() && !qtyEl.value.trim();
+        var toSubmit;
+        if (currentBlank) {
+          if (items.length === 0) {
+            showMessage("error", "Add an item first: scan or type a barcode and enter the VAT RSP.");
+            focusSoon(barcodeEl); return;
+          }
+          toSubmit = items.slice();
+        } else {
+          var result = parseFields();
+          if (!result.ok) { showMessage("error", result.text); focusSoon(result.field); return; }
+          if (items.some(function (i) { return i.barcode === result.item.barcode; }) &&
+              duplicateWarning(result.item.barcode, "Submit")) return;
+          toSubmit = items.concat([result.item]);
+        }
+
+        submitting = true;
+        clearMessage();
+        setView("submitting");
+
+        var sent = 0;
+        var chain = Promise.resolve();
+        toSubmit.forEach(function (item, idx) {
+          chain = chain.then(function () {
+            $("progressText").textContent =
+              "Submitting item " + (idx + 1) + " of " + toSubmit.length;
+            $("progressFill").style.width = Math.round((idx / toSubmit.length) * 100) + "%";
+            return postItem(item).then(function () { sent += 1; });
+          });
+        });
+
+        chain.then(function () {
+          $("progressFill").style.width = "100%";
+          submitting = false;
+          lastSubmitted = toSubmit.slice();
+          items = []; editingIndex = null; clearFields(); render();
+          $("successTitle").textContent =
+            "Submitted " + toSubmit.length + (toSubmit.length === 1 ? " item" : " items");
+          var sentList = $("sentList");
+          sentList.innerHTML = "";
+          toSubmit.forEach(function (item) {
+            var li = document.createElement("li");
+            var b = document.createElement("span");
+            b.className = "b"; b.textContent = item.barcode;
+            var d = document.createElement("span");
+            d.className = "d";
+            d.textContent = "VAT RSP " + fmtMoney(item.rsp) + " · QTY " + fmtQty(item.qty);
+            li.appendChild(b); li.appendChild(d);
+            sentList.appendChild(li);
+          });
+          setView("success");
+          focusSoon($("newEntryBtn"));
+        }).catch(function () {
+          submitting = false;
+          setView("entry");
+          render();
+          /* The list stays intact so staff can retry. */
+          showMessage("error", sent > 0
+            ? "Sending stopped after " + sent + " of " + toSubmit.length +
+              " items. Your list is still here. Please tell your supervisor before tapping Submit again, so items are not sent twice."
+            : "Could not send. Check the internet connection, then tap Submit again. Your list is still here.");
+        });
+      }
+
+      /* ---------- wiring ---------- */
+
+      [barcodeEl, rspEl, qtyEl].forEach(function (el) {
+        el.addEventListener("input", function () {
+          duplicatePending = ""; clearMessage(); updateDownloadButtons();
+        });
+      });
+      barcodeEl.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); focusSoon(rspEl); }
+      });
+      rspEl.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); focusSoon(qtyEl); }
+      });
+      qtyEl.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (editingIndex !== null) onSaveEdit(); else onNextItem();
+        }
+      });
+
+      $("nextBtn").addEventListener("click", onNextItem);
+      $("submitBtn").addEventListener("click", onSubmit);
+      $("saveEditBtn").addEventListener("click", onSaveEdit);
+      $("cancelEditBtn").addEventListener("click", cancelEdit);
+      $("newEntryBtn").addEventListener("click", function () {
+        setView("entry"); render(); focusSoon(barcodeEl);
+      });
+      $("downloadExcelBtn").addEventListener("click", function () { downloadCurrent("excel"); });
+      $("downloadCsvBtn").addEventListener("click", function () { downloadCurrent("csv"); });
+      $("sentExcelBtn").addEventListener("click", function () { downloadOutput(lastSubmitted, "excel"); });
+      $("sentCsvBtn").addEventListener("click", function () { downloadOutput(lastSubmitted, "csv"); });
+      $("discardBtn").addEventListener("click", function () {
+        if (!discardArmed) {
+          discardArmed = true;
+          $("discardBtn").textContent = "Tap again to discard all";
+          discardTimer = setTimeout(function () {
+            discardArmed = false;
+            $("discardBtn").textContent = "Discard All";
+          }, 5000);
+          return;
+        }
+        clearTimeout(discardTimer);
+        discardArmed = false;
+        $("discardBtn").textContent = "Discard All";
+        items = []; editingIndex = null; clearFields(); render(); focusSoon(barcodeEl);
+      });
+
+      window.addEventListener("beforeunload", function (e) {
+        if (items.length > 0 || barcodeEl.value.trim()) {
+          e.preventDefault();
+          e.returnValue = "";
+        }
+      });
+
+      /* ---------- camera barcode scanner: all barcode types ----------
+         Built-in BarcodeDetector where available (fast, e.g. Chrome on
+         Android), with ZXing joining on the same stream if nothing reads
+         within 7 seconds; ZXing alone where there is no built-in detector
+         (iPhone Safari). ZXing decodes live frames directly in two phases
+         (fast supermarket types first, then every type) — see
+         makeZxingHints. A Photo button decodes a still picture as a
+         fallback, and manual typing always works. */
+
+      var scannerEl = $("scanner"), videoEl = $("scannerVideo");
+      var scanStream = null, scanTimer = null;
+      var scanHintTimer = null, scanAssistTimer = null;
+      var scanLoopTimer = null, scanLoopId = 0;
+      var scanQuaggaTimer = null, scanQuaggaBusy = false;
+      var scanCanvas = null, scanCanvasCtx = null;
+      var scanDone = false, torchOn = false, zoomOn = false;
+      var scanGen = 0, scanZoomCap = null, audioCtx = null;
+      var zxingLoadPromise = null;
+
+      /* Every barcode type either engine can read.
+         Native BarcodeDetector list (filtered against what the browser
+         actually supports) plus, for ZXing, every standalone format in
+         its BarcodeFormat enum, built dynamically in makeZxingReader(). */
+      var NATIVE_FORMATS = ["aztec","codabar","code_128","code_39","code_93",
+        "data_matrix","ean_13","ean_8","itf","pdf417","qr_code","upc_a","upc_e"];
+      var FORMAT_LABELS = {
+        aztec:"Aztec", codabar:"Codabar", code_128:"Code 128", code_39:"Code 39",
+        code_93:"Code 93", data_matrix:"Data Matrix", ean_13:"EAN-13", ean_8:"EAN-8",
+        itf:"ITF", pdf417:"PDF417", qr_code:"QR Code", upc_a:"UPC-A", upc_e:"UPC-E",
+        AZTEC:"Aztec", CODABAR:"Codabar", CODE_128:"Code 128", CODE_39:"Code 39",
+        CODE_93:"Code 93", DATA_MATRIX:"Data Matrix", EAN_13:"EAN-13", EAN_8:"EAN-8",
+        ITF:"ITF", MAXICODE:"MaxiCode", PDF_417:"PDF417", QR_CODE:"QR Code",
+        RSS_14:"GS1 DataBar", RSS_EXPANDED:"GS1 DataBar Expanded",
+        UPC_A:"UPC-A", UPC_E:"UPC-E",
+        i2of5:"ITF", "2of5":"Standard 2 of 5"
+      };
+      var ALL_TYPES_TEXT =
+        "All barcode types: EAN, UPC, Code 128/39/93, ITF, Codabar, " +
+        "GS1 DataBar, QR, Data Matrix, PDF417, Aztec, MaxiCode. " +
+        "Fill the frame and hold steady.";
+
+      function formatLabel(name) {
+        if (!name) return "barcode";
+        return FORMAT_LABELS[name] || String(name).replace(/_/g, " ");
+      }
+
+      function cleanCode(code) {
+        var cleaned = String(code || "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
+        /* Strip an AIM symbology identifier (]E0, ]C1, ]Q3, ...) if present. */
+        if (/^\][A-Za-z][0-9]/.test(cleaned)) cleaned = cleaned.slice(3).trim();
+        return cleaned;
+      }
+
+      function cameraErrorText(e) {
+        var name = e && e.name ? e.name : "";
+        if (name === "NotAllowedError" || name === "SecurityError")
+          return "Camera permission was blocked. Allow camera access, tap Photo to take a picture of the barcode, or type it instead.";
+        if (name === "NotFoundError" || name === "OverconstrainedError")
+          return "No usable camera was found on this device. Tap Photo to take a picture of the barcode, or type it instead.";
+        return "The camera could not be started. Tap Photo to take a picture of the barcode, or type it instead.";
+      }
+      function isCameraAccessError(e) {
+        var name = e && e.name ? e.name : "";
+        return ["NotAllowedError","SecurityError","NotFoundError",
+                "OverconstrainedError","NotReadableError"].indexOf(name) !== -1;
+      }
+
+      function scanAlive(gen) {
+        return gen === scanGen && !scanDone && !scannerEl.hidden;
+      }
+
+      function stopZxingLoop() {
+        scanLoopId += 1; /* invalidate any in-flight decode tick */
+        if (scanLoopTimer) { clearTimeout(scanLoopTimer); scanLoopTimer = null; }
+      }
+
+      function cleanupStreamOnly() {
+        if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+        if (scanHintTimer) { clearTimeout(scanHintTimer); scanHintTimer = null; }
+        if (scanAssistTimer) { clearTimeout(scanAssistTimer); scanAssistTimer = null; }
+        if (scanQuaggaTimer) { clearTimeout(scanQuaggaTimer); scanQuaggaTimer = null; }
+        scanQuaggaBusy = false;
+        stopZxingLoop();
+        if (scanStream) {
+          scanStream.getTracks().forEach(function (t) { t.stop(); });
+          scanStream = null;
+        }
+        videoEl.srcObject = null;
+        torchOn = false; zoomOn = false; scanZoomCap = null;
+      }
+
+      function stopScanner() {
+        scanGen += 1; /* invalidate any pending async scanner work */
+        cleanupStreamOnly();
+      }
+
+      function closeScanner() {
+        stopScanner();
+        scannerEl.hidden = true;
+        focusSoon(barcodeEl);
+      }
+
+      function beep() {
+        try {
+          if (!audioCtx) return;
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+          osc.frequency.value = 880;
+          gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(); osc.stop(audioCtx.currentTime + 0.16);
+        } catch (e) {}
+      }
+
+      function scanFinished(code, formatName) {
+        var cleaned = cleanCode(code);
+        if (scanDone || !cleaned) return;
+        scanDone = true;
+        try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {}
+        beep();
+        stopScanner();
+        scannerEl.hidden = true;
+        barcodeEl.value = cleaned;
+        duplicatePending = "";
+        showMessage("success",
+          "Scanned " + formatLabel(formatName) + ": " + cleaned + " — now enter the VAT RSP.");
+        updateDownloadButtons();
+        focusSoon(rspEl); /* move focus onward to VAT RSP */
+      }
+
+      function showScanError(text) {
+        videoEl.hidden = true;
+        $("scannerFrame").hidden = true;
+        $("scannerStatus").hidden = true;
+        $("scannerTorchBtn").hidden = true;
+        $("scannerZoomBtn").hidden = true;
+        $("scannerErrorText").textContent = text;
+        $("scannerError").hidden = false;
+        $("scannerCloseBtn").textContent = "Type Barcode Instead";
+      }
+
+      function setScanning() {
+        $("scannerStatusBig").textContent = "Point the camera at the barcode";
+        $("scannerStatusSmall").textContent = ALL_TYPES_TEXT;
+        $("scannerStatusSmall").hidden = false;
+      }
+
+      function showStillLookingHint() {
+        $("scannerStatusSmall").textContent =
+          "Still looking… move a little closer or farther, tap the screen to refocus, " +
+          "try Torch or Zoom if shown, or tap Photo and take a picture of the barcode.";
+      }
+
+      function armHintTimer(gen) {
+        if (scanHintTimer) clearTimeout(scanHintTimer);
+        scanHintTimer = setTimeout(function () {
+          if (scanAlive(gen)) showStillLookingHint();
+        }, 8000);
+      }
+
+      function noteCapabilities(stream) {
+        var track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+        var caps = track && track.getCapabilities ? track.getCapabilities() : null;
+        $("scannerTorchBtn").hidden = !(caps && caps.torch === true);
+        scanZoomCap = (caps && caps.zoom && caps.zoom.max > caps.zoom.min) ? caps.zoom : null;
+        $("scannerZoomBtn").hidden = !scanZoomCap;
+        $("scannerZoomBtn").textContent = "Zoom";
+        $("scannerZoomBtn").setAttribute("aria-pressed", "false");
+      }
+
+      /* Camera constraints in tiers: best first, plain video last, so a
+         device that rejects the ideal size still opens a camera. */
+      function acquireStream(hiRes) {
+        var tiers = [
+          { audio: false, video: {
+              facingMode: { ideal: "environment" },
+              width: { ideal: hiRes ? 1920 : 1280 },
+              height: { ideal: hiRes ? 1080 : 720 },
+              frameRate: { ideal: 30 } } },
+          { audio: false, video: { facingMode: { ideal: "environment" } } },
+          { audio: false, video: true }
+        ];
+        var attempt = function (i) {
+          return navigator.mediaDevices.getUserMedia(tiers[i]).catch(function (e) {
+            var name = e && e.name ? e.name : "";
+            if (name === "NotAllowedError" || name === "SecurityError") throw e;
+            if (i + 1 < tiers.length) return attempt(i + 1);
+            throw e;
+          });
+        };
+        return attempt(0);
+      }
+
+      function attachStream(stream, gen) {
+        scanStream = stream;
+        noteCapabilities(stream);
+        videoEl.srcObject = stream;
+        return videoEl.play().catch(function () {}).then(function () {
+          if (scanAlive(gen)) setScanning();
+        });
+      }
+
+      /* ---------- ZXing engine (all formats; iPhone Safari path) ---------- */
+
+      function zxingReady() {
+        return !!(window.ZXing && window.ZXing.MultiFormatReader &&
+                  window.ZXing.HTMLCanvasElementLuminanceSource &&
+                  window.ZXing.BrowserMultiFormatReader);
+      }
+
+      function loadZxing() {
+        if (zxingReady()) return Promise.resolve(window.ZXing);
+        if (zxingLoadPromise) return zxingLoadPromise;
+        var sources = [
+          "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js",
+          "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"
+        ];
+        var attempt = function (i) {
+          return new Promise(function (resolve, reject) {
+            var script = document.createElement("script");
+            var timer = setTimeout(function () {
+              reject(new Error("Scanner library timed out"));
+            }, 10000);
+            script.src = sources[i];
+            script.onload = function () {
+              clearTimeout(timer);
+              if (zxingReady()) resolve(window.ZXing);
+              else reject(new Error("Scanner library did not load"));
+            };
+            script.onerror = function () {
+              clearTimeout(timer);
+              reject(new Error("Scanner library did not load"));
+            };
+            document.head.appendChild(script);
+          }).catch(function (e) {
+            if (zxingReady()) return window.ZXing;
+            if (i + 1 < sources.length) return attempt(i + 1);
+            throw e;
+          });
+        };
+        zxingLoadPromise = attempt(0).catch(function (e) {
+          zxingLoadPromise = null;
+          throw e;
+        });
+        return zxingLoadPromise;
+      }
+
+      /* Two decode phases, because running every format with TRY_HARDER on
+         every frame is so slow on a phone that ordinary barcodes stop
+         reading at all (that was the regression):
+           fast     - the supermarket types (EAN, UPC, Code 128/39/93, ITF,
+                      Codabar, QR), no TRY_HARDER: reads in milliseconds.
+           thorough - every standalone format ZXing knows (adding Aztec,
+                      Data Matrix, MaxiCode, PDF417, GS1 DataBar) with
+                      TRY_HARDER, for the rarer types.
+         Live scanning starts fast and alternates, so all types are covered
+         without ever blocking the common ones. UPC_EAN_EXTENSION is a
+         supplement, not a standalone code, so it is left out. */
+      var FAST_FORMAT_NAMES = ["EAN_13", "EAN_8", "UPC_A", "UPC_E",
+        "CODE_128", "CODE_39", "CODE_93", "ITF", "CODABAR", "QR_CODE"];
+
+      function makeZxingHints(thorough) {
+        var ZX = window.ZXing;
+        var names = thorough
+          ? Object.keys(ZX.BarcodeFormat).filter(function (k) {
+              return isNaN(Number(k)) && k !== "UPC_EAN_EXTENSION";
+            })
+          : FAST_FORMAT_NAMES.filter(function (k) {
+              return ZX.BarcodeFormat[k] !== undefined;
+            });
+        var hints = new Map();
+        hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS,
+          names.map(function (k) { return ZX.BarcodeFormat[k]; }));
+        if (thorough) hints.set(ZX.DecodeHintType.TRY_HARDER, true);
+        return hints;
+      }
+
+      /* Browser reader, used only for the Photo fallback (a still image). */
+      function makeZxingReader() {
+        return new window.ZXing.BrowserMultiFormatReader(makeZxingHints(true), 250);
+      }
+
+      function zxingFormatName(result) {
+        try {
+          var value = result.getBarcodeFormat();
+          var names = Object.keys(window.ZXing.BarcodeFormat);
+          for (var i = 0; i < names.length; i++) {
+            if (isNaN(Number(names[i])) &&
+                window.ZXing.BarcodeFormat[names[i]] === value) return names[i];
+          }
+        } catch (e) {}
+        return "";
+      }
+
+      /* Decode one live video frame directly.
+         We deliberately do NOT use ZXing's decodeFromStream(): it waits for
+         a fresh "playing" event before it starts decoding, and when the
+         preview is already playing (we attach and play the stream ourselves
+         for Torch/Zoom) that event may never fire again — the camera opens
+         but nothing is ever detected. Owning the loop removes that hang and
+         lets the fast/thorough phases swap without touching the stream. */
+      function decodeVideoFrame(reader, invert) {
+        var ZX = window.ZXing;
+        var vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+        var scale = Math.min(1, 1280 / vw);
+        var w = Math.max(1, Math.round(vw * scale));
+        var h = Math.max(1, Math.round(vh * scale));
+        if (!scanCanvas) {
+          scanCanvas = document.createElement("canvas");
+          try {
+            scanCanvasCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
+          } catch (e) { scanCanvasCtx = null; }
+          if (!scanCanvasCtx) scanCanvasCtx = scanCanvas.getContext("2d");
+        }
+        if (scanCanvas.width !== w || scanCanvas.height !== h) {
+          scanCanvas.width = w;
+          scanCanvas.height = h;
+        }
+        scanCanvasCtx.drawImage(videoEl, 0, 0, w, h);
+        var source = new ZX.HTMLCanvasElementLuminanceSource(scanCanvas, false);
+        if (invert && source.invert) source = source.invert();
+        var bitmap = new ZX.BinaryBitmap(new ZX.HybridBinarizer(source));
+        return reader.decodeWithState(bitmap);
+      }
+
+      function startZxingLoop(gen, thorough) {
+        if (!scanAlive(gen) || !scanStream || !zxingReady()) return;
+        stopZxingLoop();
+        var loopId = scanLoopId;
+        var reader = new window.ZXing.MultiFormatReader();
+        reader.setHints(makeZxingHints(thorough));
+        var attempts = 0;
+        var tick = function () {
+          if (!scanAlive(gen) || loopId !== scanLoopId) return;
+          try {
+            if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+              attempts += 1;
+              /* Thorough phase also tries inverted (white-on-black) codes
+                 on alternate attempts; fast phase stays normal-only. */
+              var result = decodeVideoFrame(reader, thorough && attempts % 2 === 0);
+              if (result && cleanCode(result.getText())) {
+                scanFinished(result.getText(), zxingFormatName(result));
+                return;
+              }
+            }
+          } catch (e) {
+            /* Not-found / checksum / format on a frame is normal; keep going. */
+          }
+          if (scanAlive(gen) && loopId === scanLoopId) {
+            scanLoopTimer = setTimeout(tick, thorough ? 200 : 80);
+          }
+        };
+        tick();
+      }
+
+      /* Alternate fast (7s) and thorough (9s) until something reads. */
+      function scheduleZxingPhase(gen, thoroughNext, delayMs) {
+        if (scanAssistTimer) clearTimeout(scanAssistTimer);
+        scanAssistTimer = setTimeout(function () {
+          if (!scanAlive(gen)) return;
+          startZxingLoop(gen, thoroughNext);
+          if (thoroughNext) {
+            $("scannerStatusSmall").textContent =
+              "Still looking — now trying every barcode type. Fill the frame, " +
+              "hold steady, or tap Photo and take a picture of the barcode.";
+            $("scannerStatusSmall").hidden = false;
+          }
+          scheduleZxingPhase(gen, !thoroughNext, thoroughNext ? 9000 : 7000);
+        }, delayMs);
+      }
+
+      /* Quagga2 assist: some printed store labels (e.g. Code 128 shelf
+         labels) that ZXing-JS cannot read at all are read reliably by
+         Quagga's locator. Verified against a real Madinath Market
+         Code 128 label (125607712338): ZXing fast and thorough both
+         failed on the photo; Quagga with these settings read it.
+         It decodes a captured frame every ~1.4s alongside the ZXing loop,
+         starting a few seconds in so easy codes still read instantly. */
+      function startQuaggaAssist(gen, delayMs) {
+        if (scanQuaggaTimer) clearTimeout(scanQuaggaTimer);
+        scanQuaggaTimer = setTimeout(function () {
+          if (!scanAlive(gen)) return;
+          loadQuagga().then(function (Quagga) {
+            var attempt = function () {
+              if (!scanAlive(gen)) return;
+              scanQuaggaTimer = setTimeout(attempt, 1400);
+              if (scanQuaggaBusy || videoEl.readyState < 2 || !videoEl.videoWidth) return;
+              var scale = Math.min(1, 1280 / videoEl.videoWidth);
+              var canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(videoEl.videoWidth * scale));
+              canvas.height = Math.max(1, Math.round(videoEl.videoHeight * scale));
+              canvas.getContext("2d").drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+              scanQuaggaBusy = true;
+              Quagga.decodeSingle({
+                src: canvas.toDataURL("image/jpeg", 0.85),
+                numOfWorkers: 0,
+                inputStream: { size: 800 },
+                locator: { patchSize: "medium", halfSample: true },
+                decoder: { readers: [
+                  "upc_reader", "ean_reader", "ean_8_reader", "upc_e_reader",
+                  "code_128_reader", "code_39_reader", "code_93_reader"
+                ] }
+              }, function (result) {
+                scanQuaggaBusy = false;
+                if (!scanAlive(gen)) return;
+                var hit = result && result.codeResult;
+                if (hit && cleanCode(hit.code)) scanFinished(hit.code, hit.format);
+              });
+            };
+            attempt();
+          }).catch(function () {});
+        }, delayMs);
+      }
+
+      function startZxing(gen) {
+        return loadZxing().then(function () {
+          if (!scanAlive(gen)) return null;
+          return acquireStream(false);
+        }).then(function (stream) {
+          if (!stream) return;
+          if (!scanAlive(gen)) {
+            stream.getTracks().forEach(function (t) { t.stop(); });
+            return;
+          }
+          return attachStream(stream, gen);
+        }).then(function () {
+          if (!scanAlive(gen) || !scanStream) return;
+          startZxingLoop(gen, false);
+          startQuaggaAssist(gen, 3000);
+          scheduleZxingPhase(gen, true, 7000);
+          armHintTimer(gen);
+        });
+      }
+
+      /* ---------- Native BarcodeDetector engine (Android Chrome etc.) ---------- */
+
+      function startNative(Detector, gen) {
+        var supportedP = Detector.getSupportedFormats
+          ? Detector.getSupportedFormats().catch(function () { return NATIVE_FORMATS; })
+          : Promise.resolve(NATIVE_FORMATS);
+        return supportedP.then(function (supported) {
+          var formats = NATIVE_FORMATS.filter(function (f) {
+            return supported.indexOf(f) !== -1;
+          });
+          if (!formats.length) throw new Error("No barcode formats supported");
+          var detector = new Detector({ formats: formats });
+          return acquireStream(true).then(function (stream) {
+            if (!scanAlive(gen)) {
+              stream.getTracks().forEach(function (t) { t.stop(); });
+              return null;
+            }
+            return stream;
+          }).then(function (stream) {
+            if (!stream || !scanAlive(gen)) return;
+            return attachStream(stream, gen);
+          }).then(function () {
+            if (!scanAlive(gen)) return;
+            var busy = false;
+            scanTimer = setInterval(function () {
+              if (busy || !scanAlive(gen) || videoEl.readyState < 2) return;
+              busy = true;
+              detector.detect(videoEl).then(function (results) {
+                if (!scanAlive(gen)) return;
+                var hit = results && results[0];
+                if (hit && cleanCode(hit.rawValue)) {
+                  scanFinished(hit.rawValue, hit.format);
+                }
+              }).catch(function () {}).then(function () { busy = false; });
+            }, 120);
+            /* If the built-in detector has not read it in 7 seconds, run
+               ZXing alongside on the same stream: it covers extra types
+               (GS1 DataBar, MaxiCode) and harder labels. */
+            scanAssistTimer = setTimeout(function () {
+              if (!scanAlive(gen)) return;
+              showStillLookingHint();
+              loadZxing().then(function () { startZxingLoop(gen, true); })
+                .catch(function () {});
+              startQuaggaAssist(gen, 0);
+            }, 7000);
+          });
+        });
+      }
+
+      function openScanner() {
+        var gen = ++scanGen;
+        scanDone = false; torchOn = false; zoomOn = false;
+        videoEl.hidden = false;
+        $("scannerFrame").hidden = false;
+        $("scannerStatus").hidden = false;
+        $("scannerError").hidden = true;
+        $("scannerTorchBtn").hidden = true;
+        $("scannerTorchBtn").textContent = "Torch Off";
+        $("scannerTorchBtn").setAttribute("aria-pressed", "false");
+        $("scannerZoomBtn").hidden = true;
+        $("scannerStatusBig").textContent = "Starting camera…";
+        $("scannerStatusSmall").hidden = true;
+        $("scannerCloseBtn").textContent = "Cancel";
+        scannerEl.hidden = false;
+        focusSoon($("scannerCloseBtn"));
+
+        /* Create/resume audio inside the tap so the success beep can play. */
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (AC && !audioCtx) audioCtx = new AC();
+          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+        } catch (e) {}
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showScanError("The camera is not available here. Tap Photo to take a picture of the barcode, or type it instead.");
+          return;
+        }
+        var Detector = window.BarcodeDetector;
+        var attempt = Detector
+          ? startNative(Detector, gen).catch(function (e) {
+              if (!scanAlive(gen)) return;
+              cleanupStreamOnly();
+              if (isCameraAccessError(e)) throw e;
+              return startZxing(gen); /* built-in failed another way: try ZXing */
+            })
+          : startZxing(gen);
+        attempt.catch(function (e) {
+          if (!scanAlive(gen)) return;
+          cleanupStreamOnly();
+          showScanError(cameraErrorText(e));
+        });
+      }
+
+      /* ---------- Photo fallback: decode a still picture ----------
+         The phone camera app focuses better than live video on some
+         labels, so Photo is the rescue path when live scanning struggles. */
+
+      var quaggaLoadPromise = null;
+      function loadQuagga() {
+        if (window.Quagga && window.Quagga.decodeSingle) {
+          return Promise.resolve(window.Quagga);
+        }
+        if (quaggaLoadPromise) return quaggaLoadPromise;
+        quaggaLoadPromise = new Promise(function (resolve, reject) {
+          var script = document.createElement("script");
+          script.src = "https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.8.4/dist/quagga.min.js";
+          script.onload = function () {
+            if (window.Quagga && window.Quagga.decodeSingle) resolve(window.Quagga);
+            else reject(new Error("Photo scanner did not load"));
+          };
+          script.onerror = function () { reject(new Error("Photo scanner did not load")); };
+          document.head.appendChild(script);
+        }).catch(function (e) { quaggaLoadPromise = null; throw e; });
+        return quaggaLoadPromise;
+      }
+
+      function scaledPhotoDataUrl(img, invert) {
+        var maxDim = 2200;
+        var scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        var ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        if (invert) {
+          var data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          var px = data.data;
+          for (var i = 0; i < px.length; i += 4) {
+            px[i] = 255 - px[i]; px[i + 1] = 255 - px[i + 1]; px[i + 2] = 255 - px[i + 2];
+          }
+          ctx.putImageData(data, 0, 0);
+        }
+        return canvas.toDataURL("image/jpeg", 0.92);
+      }
+
+      function decodePhoto(file) {
+        var gen = scanGen;
+        $("scannerError").hidden = true;
+        $("scannerStatus").hidden = false;
+        $("scannerStatusBig").textContent = "Reading photo…";
+        $("scannerStatusSmall").hidden = true;
+
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        var finish = function () { URL.revokeObjectURL(url); };
+        var fail = function () {
+          finish();
+          if (scannerEl.hidden || scanDone) return;
+          $("scannerStatusBig").textContent = "Could not read that photo";
+          $("scannerStatusSmall").textContent =
+            "Fill the photo with the barcode, avoid glare and blur, then tap Photo again — " +
+            "or keep scanning, or type the barcode.";
+          $("scannerStatusSmall").hidden = false;
+        };
+
+        img.onload = function () {
+          var attempts = [];
+
+          if (window.BarcodeDetector) {
+            attempts.push(function () {
+              var Detector = window.BarcodeDetector;
+              var supportedP = Detector.getSupportedFormats
+                ? Detector.getSupportedFormats().catch(function () { return NATIVE_FORMATS; })
+                : Promise.resolve(NATIVE_FORMATS);
+              return supportedP.then(function (supported) {
+                var formats = NATIVE_FORMATS.filter(function (f) {
+                  return supported.indexOf(f) !== -1;
+                });
+                if (!formats.length) throw new Error("No formats");
+                return new Detector({ formats: formats }).detect(img);
+              }).then(function (results) {
+                var hit = results && results[0];
+                if (!hit || !cleanCode(hit.rawValue)) throw new Error("Not found");
+                return { code: hit.rawValue, format: hit.format };
+              });
+            });
+          }
+
+          [false, true].forEach(function (invert) {
+            attempts.push(function () {
+              return loadZxing().then(function () {
+                var reader = makeZxingReader();
+                return reader.decodeFromImageUrl(scaledPhotoDataUrl(img, invert))
+                  .then(function (result) {
+                    try { reader.reset(); } catch (e) {}
+                    if (!result || !cleanCode(result.getText())) throw new Error("Not found");
+                    return { code: result.getText(), format: zxingFormatName(result) };
+                  }, function (err) {
+                    try { reader.reset(); } catch (e) {}
+                    throw err;
+                  });
+              });
+            });
+          });
+
+          /* Last resort for stills: Quagga2, whose 1D readers cover
+             UPC-E and Code 93, the two types ZXing reads poorly. Loaded
+             only if the attempts above have already failed. */
+          attempts.push(function () {
+            return loadQuagga().then(function (Quagga) {
+              return new Promise(function (resolve, reject) {
+                var timer = setTimeout(function () { reject(new Error("Timed out")); }, 15000);
+                Quagga.decodeSingle({
+                  src: scaledPhotoDataUrl(img, false),
+                  numOfWorkers: 0,
+                  inputStream: { size: 1280 },
+                  locator: { patchSize: "medium", halfSample: true },
+                  decoder: { readers: [
+                    "ean_reader", "ean_8_reader", "upc_reader", "upc_e_reader",
+                    "code_128_reader", "code_39_reader", "code_93_reader",
+                    "codabar_reader", "i2of5_reader", "2of5_reader"
+                  ] }
+                }, function (result) {
+                  clearTimeout(timer);
+                  var hit = result && result.codeResult;
+                  if (!hit || !cleanCode(hit.code)) { reject(new Error("Not found")); return; }
+                  resolve({ code: hit.code, format: hit.format });
+                });
+              });
+            });
+          });
+
+          var chain = Promise.reject(new Error("start"));
+          attempts.forEach(function (attempt) {
+            chain = chain.catch(attempt);
+          });
+          chain.then(function (hit) {
+            finish();
+            if (gen !== scanGen || scannerEl.hidden) return;
+            scanFinished(hit.code, hit.format);
+          }).catch(fail);
+        };
+        img.onerror = fail;
+        img.src = url;
+      }
+
+      /* ---------- scanner controls ---------- */
+
+      $("scanBtn").addEventListener("click", openScanner);
+      $("scannerCloseBtn").addEventListener("click", closeScanner);
+      $("scannerPhotoBtn").addEventListener("click", function () {
+        $("scannerPhotoInput").click();
+      });
+      $("scannerPhotoInput").addEventListener("change", function (e) {
+        var file = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (file) decodePhoto(file);
+      });
+
+      /* Tap the preview to refocus on devices that support it. */
+      document.querySelector(".scanner-view").addEventListener("click", function () {
+        var track = scanStream ? scanStream.getVideoTracks()[0] : null;
+        if (!track || !track.getCapabilities || !track.applyConstraints) return;
+        var caps = track.getCapabilities() || {};
+        if (!caps.focusMode || caps.focusMode.indexOf("single-shot") === -1) return;
+        track.applyConstraints({ advanced: [{ focusMode: "single-shot" }] })
+          .then(function () {
+            setTimeout(function () {
+              if (caps.focusMode.indexOf("continuous") !== -1 && scanStream) {
+                track.applyConstraints({ advanced: [{ focusMode: "continuous" }] })
+                  .catch(function () {});
+              }
+            }, 900);
+          }).catch(function () {});
+      });
+
+      $("scannerTorchBtn").addEventListener("click", function () {
+        var track = scanStream ? scanStream.getVideoTracks()[0] : null;
+        if (!track) return;
+        var next = !torchOn;
+        track.applyConstraints({ advanced: [{ torch: next }] }).then(function () {
+          torchOn = next;
+          $("scannerTorchBtn").textContent = "Torch " + (next ? "On" : "Off");
+          $("scannerTorchBtn").setAttribute("aria-pressed", String(next));
+        }).catch(function () { $("scannerTorchBtn").hidden = true; });
+      });
+
+      $("scannerZoomBtn").addEventListener("click", function () {
+        var track = scanStream ? scanStream.getVideoTracks()[0] : null;
+        if (!track || !scanZoomCap) return;
+        var next = !zoomOn;
+        var target = next
+          ? Math.min(scanZoomCap.max, Math.max(scanZoomCap.min, 2))
+          : Math.max(scanZoomCap.min, Math.min(scanZoomCap.max, 1));
+        track.applyConstraints({ advanced: [{ zoom: target }] }).then(function () {
+          zoomOn = next;
+          $("scannerZoomBtn").textContent = next ? "Zoom " + target + "×" : "Zoom";
+          $("scannerZoomBtn").setAttribute("aria-pressed", String(next));
+        }).catch(function () { $("scannerZoomBtn").hidden = true; });
+      });
+      render();
+      /* Warm the scanner library in the background (non-blocking) so the
+         first Scan tap on iPhone Safari opens the camera immediately. */
+      loadZxing().catch(function () {});
+    </script>
+  </body>
+</html>
