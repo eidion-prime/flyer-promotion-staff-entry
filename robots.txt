@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://eidion-prime.github.io/flyer-promotion-staff-entry/sitemap.xml
