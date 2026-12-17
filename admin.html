@@ -1,11 +1,11 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Flyer Promotion Admin</title><link rel="icon" href="icon-192.png">
-<style>body{font-family:system-ui,sans-serif;margin:0;background:#0b0b0f;color:#fff}header{padding:16px;display:flex;gap:12px;align-items:center}header img{width:48px;height:48px}h1{font-size:22px;margin:0}.bar{padding:0 16px 12px;display:flex;gap:10px;flex-wrap:wrap}a.btn,button{background:#f5c518;color:#111;border:0;border-radius:10px;padding:10px 14px;font-weight:700;text-decoration:none;cursor:pointer}#gate{max-width:360px;margin:12vh auto;background:#17171f;padding:24px;border-radius:16px}input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #444;margin:12px 0;font-size:16px}.file{background:#17171f;margin:10px 16px;padding:14px;border-radius:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.file b{word-break:break-all}.meta{color:#bbb;font-size:13px}table{width:calc(100% - 32px);margin:10px 16px;border-collapse:collapse;background:#17171f}td,th{padding:9px;border-bottom:1px solid #333;text-align:left}.del{background:#ff5252;color:#fff}</style></head>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#0b0b0f;color:#fff}header{padding:16px;display:flex;gap:12px;align-items:center}header img{width:48px;height:48px}h1{font-size:22px;margin:0}.bar{padding:0 16px 12px;display:flex;gap:10px;flex-wrap:wrap}a.btn,button{background:#f5c518;color:#111;border:0;border-radius:10px;padding:10px 14px;font-weight:700;text-decoration:none;cursor:pointer}#gate{max-width:360px;margin:12vh auto;background:#17171f;padding:24px;border-radius:16px}input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #444;margin:12px 0;font-size:16px}.file{background:#17171f;margin:10px 16px;padding:14px;border-radius:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.file b{word-break:break-all}.meta{color:#bbb;font-size:13px}table{width:calc(100% - 32px);margin:10px 16px;border-collapse:collapse;background:#17171f}td,th{padding:9px;border-bottom:1px solid #333;text-align:left}.del{background:#ff5252;color:#fff}</style><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script></head>
 <body>
 <div id="gate"><h1>Flyer Promotion Admin</h1><p>Enter admin password to view submitted files.</p><input id="pw" type="password" placeholder="Admin password"><button onclick="login()">Open Admin</button><p id="err" style="color:#ff7b7b"></p></div>
 <div id="app" style="display:none">
 <header><img src="icon-192.png"><h1>Flyer Promotion — Admin Folder</h1></header>
-<div class="bar"><button onclick="load()">Refresh</button><a class="btn" href="./">Entry Page</a></div>
+<div class="bar"><button onclick="load()">Refresh</button><button onclick="mergeSelected()">Sync Selected to Single Excel</button><button onclick="selectAll()">Select All</button><a class="btn" href="./">Entry Page</a></div>
 <div id="list">Loading submitted files…</div><div id="detail"></div>
 </div>
 <script>
@@ -16,9 +16,19 @@ async function login(){if(await sha(pw.value)==='240be518fabd2724ddb6f04eeb1da59
 pw.addEventListener('keydown',e=>{if(e.key==='Enter')login()});
 async function load(){list.textContent='Loading submitted files…';detail.innerHTML='';
  try{const r=await fetch(API);const d=await r.json();FILES=d.files||[];
- list.innerHTML=FILES.length?FILES.map((f,i)=>`<div class="file"><span style="font-size:28px">📄</span><div style="flex:1"><b>${f.fileName}</b><div class="meta">${f.items.length} items • ${f.reference||''} • ${f.created?new Date(f.created).toLocaleString():''}</div></div><button onclick="openFile(${i})">Open</button><button class="del" onclick="delFile(${i})">Delete</button></div>`).join(''):'<p style="padding:16px">No submitted files yet. New submissions will appear here individually.</p>';
+ list.innerHTML=FILES.length?FILES.map((f,i)=>`<div class="file"><input type="checkbox" class="sel" data-i="${i}" style="width:22px;height:22px"><span style="font-size:28px">📄</span><div style="flex:1"><b>${f.fileName}</b><div class="meta">${f.items.length} items • ${f.reference||''} • ${f.created?new Date(f.created).toLocaleString():''}</div></div><button onclick="openFile(${i})">Open</button><button class="del" onclick="delFile(${i})">Delete</button></div>`).join(''):'<p style="padding:16px">No submitted files yet. New submissions will appear here individually.</p>';
  }catch(e){list.textContent='Could not load files. Tap Refresh.'}}
 function openFile(i){const f=FILES[i];detail.innerHTML=`<h2 style="padding:0 16px;word-break:break-all">${f.fileName}</h2><table><tr><th>Barcode</th><th>RSPPromotion</th><th>QTYPerInvoice</th><th>Reference</th></tr>${f.items.map(it=>`<tr><td>${it.barcode}</td><td>${it.rsp}</td><td>${it.qty}</td><td>${f.reference||''}</td></tr>`).join('')}</table><div class="bar"><button onclick="downloadCsv(${i})">Download CSV</button></div>`;detail.scrollIntoView()}
 function downloadCsv(i){const f=FILES[i];const csv='Barcode,RSPPromotion,QTYPerInvoice,Reference\n'+f.items.map(it=>[it.barcode,it.rsp,it.qty,f.reference||''].join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=f.fileName.replace(/\.xlsx$/i,'.csv');a.click()}
 async function delFile(i){const f=FILES[i];if(!confirm('Delete '+f.fileName+'?'))return;await fetch(API+'?action=deleteFile&row='+f.row);load()}
+
+function selectAll(){document.querySelectorAll('.sel').forEach(c=>c.checked=true)}
+function mergeSelected(){
+ const idx=[...document.querySelectorAll('.sel:checked')].map(c=>+c.dataset.i);
+ if(!idx.length){alert('Select at least one Excel file');return}
+ const rows=[['Barcode','RSPPromotion','QTYPerInvoice','Reference']];
+ idx.forEach(i=>{const f=FILES[i];f.items.forEach(it=>rows.push([String(it.barcode),it.rsp,it.qty,f.reference||'']))});
+ const ws=XLSX.utils.aoa_to_sheet(rows); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Sheet1');
+ XLSX.writeFile(wb,'flyer-promotion-synced-single.xlsx');
+}
 </script></body></html>
