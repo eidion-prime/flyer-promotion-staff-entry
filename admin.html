@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flyer Promotion Admin</title><link rel="icon" href="icon-192.png">
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#0b0b0f;color:#fff}header{padding:16px;display:flex;gap:12px;align-items:center}header img{width:48px;height:48px}h1{font-size:22px;margin:0}.bar{padding:0 16px 12px;display:flex;gap:10px;flex-wrap:wrap}a.btn,button{background:#f5c518;color:#111;border:0;border-radius:10px;padding:12px 16px;font-weight:700;text-decoration:none;cursor:pointer}iframe{width:100%;height:72vh;border:0;background:#fff}#gate{max-width:360px;margin:12vh auto;background:#17171f;padding:24px;border-radius:16px}input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #444;margin:12px 0;font-size:16px}.note{padding:0 16px;color:#ccc}</style></head>
+<body>
+<div id="gate"><h1>Flyer Promotion Admin</h1><p>Enter admin password to view all submissions.</p>
+<input id="pw" type="password" placeholder="Admin password"><button onclick="login()">Open Admin</button><p id="err" style="color:#ff7b7b"></p></div>
+<div id="app" style="display:none">
+<header><img src="icon-192.png" alt=""><h1>Flyer Promotion — Admin</h1></header>
+<div class="bar">
+<a class="btn" href="https://docs.google.com/spreadsheets/d/12VSib5JYQZXlz-j4ocKvaEZJEOsiJKxVT22l2QxIlo4/export?format=xlsx">Download Excel</a>
+<a class="btn" href="https://docs.google.com/forms/d/1wM_qcbYuirxd1_D2_acQJLZHF4DgsHSv1ymEHB3WVYI/edit#responses" target="_blank">All Form Submissions</a>
+<a class="btn" href="./">Entry Page</a>
+<button onclick="document.getElementById('sheet').src=document.getElementById('sheet').src">Refresh</button>
+</div>
+<p class="note">All synced submissions are stored in this window (sheet1: Barcode | RSPPromotion | QTYPerInvoice). New staff submissions appear here after sync; tap All Form Submissions to see every raw submission immediately.</p>
+<iframe id="sheet" src="https://docs.google.com/spreadsheets/d/12VSib5JYQZXlz-j4ocKvaEZJEOsiJKxVT22l2QxIlo4/edit?usp=sharing"></iframe>
+</div>
+<script>
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function login(){if(await sha(document.getElementById('pw').value)==='240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9'){document.getElementById('gate').style.display='none';document.getElementById('app').style.display='block'}else{document.getElementById('err').textContent='Wrong password'}}
+document.getElementById('pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+</script></body></html>
