@@ -63,6 +63,11 @@
         background:var(--amber);color:var(--on-amber);border:0;border-radius:var(--radius);
         padding:0 1.1rem;font-size:1.05rem;font-weight:800}
       .install-btn:active{opacity:.8}
+      .apk-btn{height:3.5rem;display:flex;align-items:center;justify-content:center;gap:.5rem;
+        background:var(--accent);color:var(--on-accent);border-radius:var(--radius);
+        padding:0 1.1rem;font-size:1.05rem;font-weight:800;text-decoration:none;text-align:center}
+      .apk-btn:active{opacity:.8}
+      .apk-note{margin:-.35rem 0 0;color:var(--dim);font-size:.88rem;font-weight:600;text-align:center}
       .install-help{border-top:1px solid var(--border);padding-top:.85rem}
       .install-help-title{margin:0 0 .5rem;font-weight:800}
       .install-help ol{margin:0;padding-left:1.4rem;display:grid;gap:.45rem;
@@ -217,6 +222,12 @@
               Install App
             </button>
           </div>
+          <!-- Android APK sits beside this file on the hosted staff site. -->
+          <a class="apk-btn" href="Flyer_Promo.apk" download>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+            Download Android APK
+          </a>
+          <p class="apk-note">Android phones only: download the APK, then tap the file to install Flyer Promo.</p>
           <div class="install-help" id="installHelp" hidden>
             <div id="installHelpAndroid">
               <p class="install-help-title">Install on Android</p>
