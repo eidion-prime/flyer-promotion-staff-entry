@@ -16,7 +16,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icon-192.png" />
-    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
     <title>Flyer Promotion Staff Entry</title>
     <!-- ZXing (classic UMD build) is loaded lazily by loadZxing() below for
          camera barcode decoding where the browser has no built-in
@@ -52,9 +52,10 @@
       h1{font-size:1.45rem;font-weight:800;margin:1.1rem 0 .15rem;letter-spacing:-.01em}
       .sub{margin:0;color:var(--dim);font-weight:600;font-size:.95rem}
 
-      .install-bar{margin-top:1rem;display:flex;align-items:center;gap:.75rem;
-        background:var(--surface);border:1px solid var(--border);
+      .install-bar{margin-top:1rem;display:grid;gap:.85rem;
+        background:var(--surface);border:2px solid var(--amber);
         border-radius:var(--radius);padding:.85rem 1rem}
+      .install-row{display:flex;align-items:center;gap:.75rem}
       .install-text{flex:1;min-width:0}
       .install-title{margin:0;font-weight:800}
       .install-note{margin:.15rem 0 0;color:var(--dim);font-size:.88rem;font-weight:600}
@@ -62,8 +63,15 @@
         background:var(--amber);color:var(--on-amber);border:0;border-radius:var(--radius);
         padding:0 1.1rem;font-size:1.05rem;font-weight:800}
       .install-btn:active{opacity:.8}
+      .install-help{border-top:1px solid var(--border);padding-top:.85rem}
+      .install-help-title{margin:0 0 .5rem;font-weight:800}
+      .install-help ol{margin:0;padding-left:1.4rem;display:grid;gap:.45rem;
+        font-weight:600;line-height:1.45}
+      .install-help b{font-weight:800}
+      .install-help .install-other{margin:.7rem 0 0;color:var(--dim);
+        font-size:.88rem;font-weight:600;line-height:1.45}
       @media (max-width:380px){
-        .install-bar{flex-direction:column;align-items:stretch}
+        .install-row{flex-direction:column;align-items:stretch}
         .install-btn{justify-content:center}
       }
 
@@ -193,17 +201,43 @@
 
       <!-- Entry view -->
       <div id="entryView">
-        <!-- Shown only when the browser offers installation
-             (beforeinstallprompt) and the app is not already installed. -->
-        <div class="install-bar" id="installBar" hidden>
-          <div class="install-text">
-            <p class="install-title">Install Flyer Promotion</p>
-            <p class="install-note">Eidion staff app — add it to your home screen for one-tap entry.</p>
+        <!-- Always visible unless already installed / running standalone.
+             Android Chrome may offer one-tap install (beforeinstallprompt);
+             everywhere else, including iPhone Safari, tapping Install App
+             opens the step-by-step instructions below. -->
+        <div class="install-bar" id="installBar">
+          <div class="install-row">
+            <div class="install-text">
+              <p class="install-title">Install Flyer Promotion App</p>
+              <p class="install-note" id="installNote">Eidion staff app — add it to your home screen for one-tap entry.</p>
+            </div>
+            <button type="button" class="install-btn" id="installBtn"
+                    aria-expanded="false" aria-controls="installHelp">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+              Install App
+            </button>
           </div>
-          <button type="button" class="install-btn" id="installBtn">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
-            Install App
-          </button>
+          <div class="install-help" id="installHelp" hidden>
+            <div id="installHelpAndroid">
+              <p class="install-help-title">Install on Android</p>
+              <ol>
+                <li>Open this page in <b>Chrome</b>.</li>
+                <li>Tap the <b>⋮ menu</b> at the top right.</li>
+                <li>Tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.</li>
+              </ol>
+            </div>
+            <div id="installHelpIos">
+              <p class="install-help-title">Install on iPhone</p>
+              <ol>
+                <li>Open this page in <b>Safari</b>.</li>
+                <li>Tap the <b>Share</b> button (square with an arrow pointing up).</li>
+                <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+              </ol>
+            </div>
+            <p class="install-other" id="installHelpOther">
+              The <b>Flyer Promo</b> icon will appear on your home screen and open full-screen like an app.
+            </p>
+          </div>
         </div>
 
         <div class="ticket-row">
@@ -1513,7 +1547,19 @@
       (function () {
         var installBar = document.getElementById("installBar");
         var installBtn = document.getElementById("installBtn");
+        var installNote = document.getElementById("installNote");
+        var installHelp = document.getElementById("installHelp");
         var deferredPrompt = null;
+        var installed = false;
+
+        /* iPhone/iPad Safari never fires beforeinstallprompt, so the bar
+           must not depend on it: it stays visible for everyone who has not
+           installed yet, and the button falls back to instructions. */
+        var ua = window.navigator.userAgent || "";
+        var isIos = /iPhone|iPad|iPod/.test(ua) ||
+          (window.navigator.platform === "MacIntel" &&
+           window.navigator.maxTouchPoints > 1);
+        var isAndroid = /Android/.test(ua);
 
         function isStandalone() {
           return (window.matchMedia &&
@@ -1521,31 +1567,67 @@
                  window.navigator.standalone === true;
         }
 
+        function setHelpOpen(open) {
+          installHelp.hidden = !open;
+          installBtn.setAttribute("aria-expanded", String(open));
+        }
+
         function updateInstallBar() {
-          installBar.hidden = !(deferredPrompt && !isStandalone());
+          installBar.hidden = installed || isStandalone();
+          if (installBar.hidden) { setHelpOpen(false); return; }
+          /* Show the steps for this device; both when the device is
+             neither Android nor iOS (e.g. a desktop browser). */
+          document.getElementById("installHelpAndroid").hidden = isIos;
+          document.getElementById("installHelpIos").hidden = isAndroid;
+          installNote.textContent = deferredPrompt
+            ? "Tap Install App to add the Eidion staff app to your home screen."
+            : isIos
+              ? "On iPhone: tap Install App, then follow the Safari steps."
+              : isAndroid
+                ? "On Android: tap Install App to add it to your home screen."
+                : "Eidion staff app — add it to your home screen for one-tap entry.";
         }
 
         window.addEventListener("beforeinstallprompt", function (e) {
-          e.preventDefault(); /* show our own Install App button instead */
+          e.preventDefault(); /* our Install App button triggers it */
           deferredPrompt = e;
+          setHelpOpen(false);
           updateInstallBar();
         });
 
         installBtn.addEventListener("click", function () {
-          if (!deferredPrompt) { updateInstallBar(); return; }
+          if (!deferredPrompt) {
+            /* No one-tap install on this browser (iPhone Safari, or
+               Android before Chrome offers it): show the steps. */
+            setHelpOpen(installHelp.hidden);
+            if (!installHelp.hidden) {
+              installHelp.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            }
+            return;
+          }
           var promptEvent = deferredPrompt;
           deferredPrompt = null; /* a prompt event can only be used once */
+          setHelpOpen(false);
           updateInstallBar();
-          promptEvent.prompt();
+          /* Show the browser's own install prompt (the
+             beforeinstallprompt event's method, not a page dialog). */
+          var showInstallPrompt = promptEvent.prompt.bind(promptEvent);
+          showInstallPrompt();
           if (promptEvent.userChoice) {
-            promptEvent.userChoice.then(function () {
+            promptEvent.userChoice.then(function (choice) {
               updateInstallBar();
+              /* Dismissed the system prompt: leave the manual steps
+                 open so staff can still install from the menu. */
+              if (choice && choice.outcome !== "accepted" && !installBar.hidden) {
+                setHelpOpen(true);
+              }
             }).catch(function () {});
           }
         });
 
         window.addEventListener("appinstalled", function () {
           deferredPrompt = null;
+          installed = true;
           updateInstallBar();
         });
 
