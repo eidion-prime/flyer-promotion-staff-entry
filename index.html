@@ -117,6 +117,15 @@
       .edit-reference-btn:active{opacity:.75}
       #successFileName{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
         color:var(--text);word-break:break-all}
+      .submitted-file{display:flex;align-items:center;gap:.75rem;text-align:left;
+        background:var(--surface-alt);border:1px solid var(--border);
+        border-radius:var(--radius);padding:.85rem 1rem;margin-top:1rem}
+      .submitted-file svg{flex-shrink:0;color:var(--accent)}
+      .submitted-file .file-label{margin:0;font-size:.78rem;font-weight:800;
+        letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+      .submitted-file .file-name{margin:.15rem 0 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+        font-size:.98rem;font-weight:700;color:var(--text);word-break:break-all;line-height:1.35}
+      .submitted-file .file-meta{margin:.2rem 0 0;font-size:.88rem;font-weight:600;color:var(--dim)}
       .panel .download-note{margin-top:.75rem;font-size:.88rem;line-height:1.45}
       .panel #successReference{margin-top:.5rem;color:var(--text);font-weight:800;word-break:break-word}
       .barcode-row{display:flex;gap:.5rem}
@@ -247,9 +256,10 @@
             <input id="reference" type="text" placeholder="e.g. branch / staff name / date"
                    autocomplete="off" autocapitalize="words" maxlength="80" enterkeyhint="next" />
             <p class="field-note">One reference for this submission. It goes in the Reference
-              column of the output and in the Excel/CSV file name you can download
-              after submitting, so the file can be identified. This window and the
-              app download window disappear once
+              column of the output and in the Excel file name, so the file can be
+              identified. On Submit, the file is saved in the admin folder under
+              that exact name, and the same name is shown here after submitting.
+              This window and the app download window disappear once
               you start entering the first barcode.</p>
           </div>
 
@@ -340,6 +350,17 @@
           <h2 id="successTitle">Submitted</h2>
           <p>Your items have been received. Thank you.</p>
           <p id="successReference" hidden></p>
+          <!-- The submitted file, shown individually under its exact
+               name — the same name used for the Excel download and
+               for this file in the admin folder. -->
+          <div class="submitted-file">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 13 6 6M15 13l-6 6"/></svg>
+            <div>
+              <p class="file-label">Submitted file</p>
+              <p class="file-name" id="successFileName"></p>
+              <p class="file-meta" id="successFileMeta"></p>
+            </div>
+          </div>
           <p class="msg warning" id="successNote" role="alert" hidden></p>
           <ul class="sent-list" id="sentList"></ul>
           <div class="download-grid">
@@ -353,9 +374,8 @@
             </button>
           </div>
           <p class="download-note">Barcode | RSPPromotion | QTYPerInvoice | Reference — every
-            row carries the Reference for this submission, and the file name contains it too.
-            Excel sheet name: Sheet1.</p>
-          <p class="download-note" id="successFileName"></p>
+            row carries the Reference for this submission. Excel sheet name: Sheet1.
+            This file is saved in the admin folder under the exact name shown above.</p>
           <button type="button" class="big-btn btn-submit" id="newEntryBtn">Start New Entry</button>
         </div>
       </div>
@@ -405,9 +425,19 @@
         choice: "entry.703402282"
       };
 
+      /* Admin folder backend (Apps Script): each Submit also saves the
+         whole submission there as one individual file, under the exact
+         Excel file name shown on the success screen, so the admin page
+         can list it like a folder — one named file per submission. */
+      var ADMIN_FOLDER_URL =
+        "https://script.google.com/macros/s/AKfycbyxAPt_AKW11G4vHCi03Z7P72895uI3lLQrq7xybsmDio9hScIApeX45OjgM1jpjXOt9A/exec";
+
       var items = [];           // {barcode:string, rsp:number, qty:number}
       var lastSubmitted = [];   // items from the latest successful Submit, for output download
       var lastSubmittedReference = ""; // reference typed for that submission
+      var lastSubmittedFileName = "";  // exact Excel file name fixed at Submit:
+                                       // shown on success, used for the download,
+                                       // and sent to the admin folder — all identical
       var editingIndex = null;
       var discardArmed = false;
       var discardTimer = null;
@@ -834,7 +864,11 @@
         setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
       }
 
-      function downloadOutput(list, format, reference) {
+      /* filename, when given, is used exactly as-is (the name fixed at
+         Submit) instead of generating a fresh timestamped one, so the
+         downloaded file, the name shown on the success screen and the
+         file in the admin folder are always one and the same name. */
+      function downloadOutput(list, format, reference, filename) {
         if (reference === undefined) reference = referenceText();
         var deduped = dedupeItems(list);
         list = deduped.items;
@@ -846,12 +880,13 @@
               csvField(reference)].join(","));
           });
           saveBlob(new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"],
-            { type: "text/csv;charset=utf-8" }), outputFilename("csv", reference));
+            { type: "text/csv;charset=utf-8" }),
+            filename || outputFilename("csv", reference));
         } else {
           /* Real .xlsx; its only worksheet is always named Sheet1. */
           saveBlob(new Blob([buildExcelWorkbook(list, reference)],
             { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-            outputFilename("xlsx", reference));
+            filename || outputFilename("xlsx", reference));
         }
         return deduped.removed;
       }
@@ -879,6 +914,34 @@
           mode: "no-cors", /* Google Forms sends no CORS headers; response is opaque */
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: buildPayload(item).toString(),
+          signal: controller ? controller.signal : undefined
+        }).then(function () {
+          if (timer) clearTimeout(timer);
+        }, function (err) {
+          if (timer) clearTimeout(timer);
+          throw err;
+        });
+      }
+
+      /* Save this submission to the admin folder as one individual
+         file under its exact Excel file name. Sent as JSON in a
+         text/plain body with mode no-cors, so the browser makes no
+         CORS preflight (Apps Script does not answer one); the
+         response is opaque, so only a network failure rejects. */
+      function postToAdminFolder(fileName, reference, list) {
+        var controller = ("AbortController" in window) ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, 25000) : null;
+        return fetch(ADMIN_FOLDER_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            fileName: fileName,
+            reference: reference,
+            items: list.map(function (item) {
+              return { barcode: item.barcode, rsp: item.rsp, qty: item.qty };
+            })
+          }),
           signal: controller ? controller.signal : undefined
         }).then(function () {
           if (timer) clearTimeout(timer);
@@ -921,6 +984,10 @@
         removeDuplicatesFromList();
         $("successNote").hidden = true;
         var submittedReference = referenceText();
+        /* Fix the exact Excel file name now, once: it is shown on the
+           success screen, used for the Excel download, and sent to
+           the admin folder, so all three always match exactly. */
+        var submittedFileName = outputFilename("xlsx", submittedReference);
 
         submitting = true;
         clearMessage();
@@ -937,23 +1004,45 @@
           });
         });
 
+        /* Then save the whole submission to the admin folder as one
+           individual file under its exact name. A failure here does
+           not undo the form submission above, so it only adds a
+           warning on the success screen instead of failing Submit. */
+        var adminFolderFailed = false;
+        chain = chain.then(function () {
+          $("progressText").textContent = "Saving " + submittedFileName + " to the admin folder…";
+          return postToAdminFolder(submittedFileName, submittedReference, toSubmit)
+            .catch(function () { adminFolderFailed = true; });
+        });
+
         chain.then(function () {
           $("progressFill").style.width = "100%";
           submitting = false;
           lastSubmitted = toSubmit.slice();
           lastSubmittedReference = submittedReference;
+          lastSubmittedFileName = submittedFileName;
           var successReference = $("successReference");
           successReference.hidden = !lastSubmittedReference;
           successReference.textContent = lastSubmittedReference
             ? "Reference: " + lastSubmittedReference : "";
-          $("successFileName").textContent =
-            "Excel file name: " + outputFilename("xlsx", lastSubmittedReference);
+          $("successFileName").textContent = lastSubmittedFileName;
+          $("successFileMeta").textContent =
+            toSubmit.length + (toSubmit.length === 1 ? " item" : " items") +
+            (adminFolderFailed
+              ? " · could not save to the admin folder — please tell your supervisor"
+              : " · saved in the admin folder under this exact name");
           items = []; editingIndex = null; clearFields(); render();
           $("successTitle").textContent =
             "Submitted " + toSubmit.length + (toSubmit.length === 1 ? " item" : " items");
           var successNote = $("successNote");
-          successNote.hidden = duplicatesRemoved === 0;
-          successNote.textContent = duplicatesRemoved ? DUPLICATE_MESSAGE : "";
+          var successWarnings = [];
+          if (duplicatesRemoved) successWarnings.push(DUPLICATE_MESSAGE);
+          if (adminFolderFailed) {
+            successWarnings.push("Submitted, but this file could not be saved " +
+              "to the admin folder. Please tell your supervisor.");
+          }
+          successNote.hidden = successWarnings.length === 0;
+          successNote.textContent = successWarnings.join(" ");
           var sentList = $("sentList");
           sentList.innerHTML = "";
           toSubmit.forEach(function (item) {
@@ -1015,12 +1104,19 @@
       $("saveEditBtn").addEventListener("click", onSaveEdit);
       $("cancelEditBtn").addEventListener("click", cancelEdit);
       $("newEntryBtn").addEventListener("click", function () {
-        referenceEl.value = ""; lastSubmittedReference = "";
+        referenceEl.value = ""; lastSubmittedReference = ""; lastSubmittedFileName = "";
         showSetupWindows(); /* Reference + app download windows return */
         setView("entry"); render(); focusSoon(referenceEl);
       });
       function downloadSent(format) {
-        var removed = downloadOutput(lastSubmitted, format, lastSubmittedReference);
+        /* Excel keeps the exact submitted file name; CSV is the same
+           name with a .csv ending. */
+        var filename = lastSubmittedFileName
+          ? (format === "csv"
+              ? lastSubmittedFileName.replace(/\.xlsx$/i, ".csv")
+              : lastSubmittedFileName)
+          : undefined;
+        var removed = downloadOutput(lastSubmitted, format, lastSubmittedReference, filename);
         if (removed) {
           var note = $("successNote");
           note.hidden = false;
