@@ -116,6 +116,11 @@
       }
       input[type="text"]::placeholder{font-family:inherit;color:var(--dim)}
       input[type="text"]:focus{border-color:var(--accent)}
+      #reference{font-family:inherit}
+      .field-note{margin:.45rem 0 0;color:var(--dim);font-size:.88rem;font-weight:600;line-height:1.4}
+      #fileNamePreview{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+        color:var(--text);word-break:break-all}
+      .panel #successReference{margin-top:.5rem;color:var(--text);font-weight:800;word-break:break-word}
       .barcode-row{display:flex;gap:.5rem}
       .barcode-row input{flex:1;min-width:0}
       .scan-btn{height:4rem;flex-shrink:0;display:flex;align-items:center;gap:.5rem;
@@ -289,6 +294,15 @@
 
         <section class="card" aria-label="Item entry">
           <div>
+            <label for="reference">Reference <span class="opt">(optional)</span></label>
+            <input id="reference" type="text" placeholder="e.g. branch / staff name / date"
+                   autocomplete="off" autocapitalize="words" maxlength="80" enterkeyhint="next" />
+            <p class="field-note">One reference for this submission. It goes in the Reference
+              column of the output and in the downloaded Excel/CSV file name, so the file
+              can be identified.</p>
+          </div>
+
+          <div>
             <label for="barcode">Barcode *</label>
             <div class="barcode-row">
               <input id="barcode" type="text" placeholder="Scan or type" autocomplete="off"
@@ -353,7 +367,8 @@
                 CSV
               </button>
             </div>
-            <p class="output-note">Barcode | RSPPromotion | QTYPerInvoice — the items in this list, plus the item currently typed if filled. Excel sheet name: Sheet1. Duplicate barcodes are removed automatically — only one entry per barcode is kept.</p>
+            <p class="output-note">Barcode | RSPPromotion | QTYPerInvoice | Reference — the items in this list, plus the item currently typed if filled. Every row carries the Reference typed above, and the file name contains it too. Excel sheet name: Sheet1. Duplicate barcodes are removed automatically — only one entry per barcode is kept.</p>
+            <p class="output-note" id="fileNamePreview"></p>
           </div>
           <p class="empty" id="emptyNote">
             No items yet. Scan or type a barcode, enter the VAT RSP, then tap Next Item —
@@ -381,6 +396,7 @@
           </div>
           <h2 id="successTitle">Submitted</h2>
           <p>Your items have been received. Thank you.</p>
+          <p id="successReference" hidden></p>
           <p class="msg warning" id="successNote" role="alert" hidden></p>
           <ul class="sent-list" id="sentList"></ul>
           <div class="download-grid">
@@ -444,6 +460,7 @@
 
       var items = [];           // {barcode:string, rsp:number, qty:number}
       var lastSubmitted = [];   // items from the latest successful Submit, for output download
+      var lastSubmittedReference = ""; // reference typed for that submission
       var editingIndex = null;
       var discardArmed = false;
       var discardTimer = null;
@@ -451,6 +468,7 @@
 
       var $ = function (id) { return document.getElementById(id); };
       var barcodeEl = $("barcode"), rspEl = $("vatRsp"), qtyEl = $("qty");
+      var referenceEl = $("reference");
       var messageEl = $("message");
 
       function fmtQty(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 1000) / 1000); }
@@ -533,6 +551,7 @@
         $("mainActions").hidden = editingIndex !== null;
         $("editActions").hidden = editingIndex === null;
         updateDownloadButtons();
+        updateFileNamePreview();
 
         var list = $("itemList");
         list.innerHTML = "";
@@ -629,7 +648,9 @@
       }
 
       /* ---------- output download (Excel / CSV) ----------
-         Heads are exactly Barcode | RSPPromotion | QTYPerInvoice.
+         Heads are exactly Barcode | RSPPromotion | QTYPerInvoice | Reference.
+         Every row carries the one reference typed for the submission, and
+         the downloaded file name contains that reference text too.
          The file is generated on the device from the items entered here;
          it does not read back past submissions. */
 
@@ -734,21 +755,24 @@
         return out;
       }
 
-      function buildExcelWorkbook(list) {
+      function buildExcelWorkbook(list, reference) {
         var xmlHead = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
         var mainNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         var relNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         var rows = "<row r=\"1\">" +
           "<c r=\"A1\" t=\"inlineStr\"><is><t>Barcode</t></is></c>" +
           "<c r=\"B1\" t=\"inlineStr\"><is><t>RSPPromotion</t></is></c>" +
-          "<c r=\"C1\" t=\"inlineStr\"><is><t>QTYPerInvoice</t></is></c></row>";
+          "<c r=\"C1\" t=\"inlineStr\"><is><t>QTYPerInvoice</t></is></c>" +
+          "<c r=\"D1\" t=\"inlineStr\"><is><t>Reference</t></is></c></row>";
         list.forEach(function (item, i) {
           var r = i + 2;
           rows += "<row r=\"" + r + "\">" +
             "<c r=\"A" + r + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" +
               xmlEscape(item.barcode) + "</t></is></c>" +
             "<c r=\"B" + r + "\"><v>" + fmtQty(item.rsp) + "</v></c>" +
-            "<c r=\"C" + r + "\"><v>" + fmtQty(item.qty) + "</v></c></row>";
+            "<c r=\"C" + r + "\"><v>" + fmtQty(item.qty) + "</v></c>" +
+            "<c r=\"D" + r + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" +
+              xmlEscape(reference || "") + "</t></is></c></row>";
         });
         return zipStore([
           { name: "[Content_Types].xml", data: xmlHead +
@@ -787,17 +811,50 @@
             "<sheetFormatPr defaultRowHeight=\"15\"/>" +
             "<cols><col min=\"1\" max=\"1\" width=\"24\" customWidth=\"1\"/>" +
             "<col min=\"2\" max=\"2\" width=\"16\" customWidth=\"1\"/>" +
-            "<col min=\"3\" max=\"3\" width=\"16\" customWidth=\"1\"/></cols>" +
+            "<col min=\"3\" max=\"3\" width=\"16\" customWidth=\"1\"/>" +
+            "<col min=\"4\" max=\"4\" width=\"24\" customWidth=\"1\"/></cols>" +
             "<sheetData>" + rows + "</sheetData></worksheet>" }
         ]);
       }
       /* xlsx-builder-end */
 
-      function outputFilename(ext) {
+      /* The reference as typed (trimmed, single spaces), for the
+         Reference column. One reference covers the whole submission;
+         Next Item / clearFields() never clears it. */
+      function referenceText() {
+        return referenceEl.value.trim().replace(/\s+/g, " ");
+      }
+
+      /* Reference made safe for a file name: letters and numbers kept
+         as typed, everything else (spaces, slashes, etc.) becomes a
+         hyphen. A reference with nothing usable left gives "" and the
+         file name falls back to the plain one. */
+      function sanitizeReferenceForFilename(reference) {
+        return String(reference || "")
+          .replace(/[^\p{L}\p{N}_-]+/gu, "-")
+          .replace(/-+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 60)
+          .replace(/-+$/g, "");
+      }
+
+      /* File name contains the reference text, e.g.
+         flyer-promotion-Madina-Branch-20261218-0105.xlsx
+         Blank reference: flyer-promotion-output-20261218-0105.xlsx */
+      function outputFilename(ext, reference) {
         var d = new Date();
         function pad(n) { return (n < 10 ? "0" : "") + n; }
-        return "flyer-promotion-output-" + d.getFullYear() + pad(d.getMonth() + 1) +
-          pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + "." + ext;
+        var stamp = d.getFullYear() + pad(d.getMonth() + 1) +
+          pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
+        var safe = sanitizeReferenceForFilename(reference);
+        return safe
+          ? "flyer-promotion-" + safe + "-" + stamp + "." + ext
+          : "flyer-promotion-output-" + stamp + "." + ext;
+      }
+
+      function updateFileNamePreview() {
+        $("fileNamePreview").textContent =
+          "Excel file name: " + outputFilename("xlsx", referenceText());
       }
 
       function saveBlob(blob, filename) {
@@ -811,22 +868,24 @@
         setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
       }
 
-      function downloadOutput(list, format) {
+      function downloadOutput(list, format, reference) {
+        if (reference === undefined) reference = referenceText();
         var deduped = dedupeItems(list);
         list = deduped.items;
         if (!list.length) return deduped.removed;
         if (format === "csv") {
-          var lines = ["Barcode,RSPPromotion,QTYPerInvoice"];
+          var lines = ["Barcode,RSPPromotion,QTYPerInvoice,Reference"];
           list.forEach(function (item) {
-            lines.push([csvField(item.barcode), fmtQty(item.rsp), fmtQty(item.qty)].join(","));
+            lines.push([csvField(item.barcode), fmtQty(item.rsp), fmtQty(item.qty),
+              csvField(reference)].join(","));
           });
           saveBlob(new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"],
-            { type: "text/csv;charset=utf-8" }), outputFilename("csv"));
+            { type: "text/csv;charset=utf-8" }), outputFilename("csv", reference));
         } else {
           /* Real .xlsx; its only worksheet is always named Sheet1. */
-          saveBlob(new Blob([buildExcelWorkbook(list)],
+          saveBlob(new Blob([buildExcelWorkbook(list, reference)],
             { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-            outputFilename("xlsx"));
+            outputFilename("xlsx", reference));
         }
         return deduped.removed;
       }
@@ -843,7 +902,7 @@
             showMessage("error", "Add an item first: scan or type a barcode and enter the VAT RSP.");
             focusSoon(barcodeEl); return;
           }
-          downloadOutput(items.slice(), format);
+          downloadOutput(items.slice(), format, referenceText());
           if (removedBlank) { render(); showMessage("warning", DUPLICATE_MESSAGE); }
           return;
         }
@@ -853,11 +912,11 @@
         if (barcodeInList(result.item.barcode, -1)) {
           /* Typed item duplicates the list: remove it, download the rest. */
           clearFields(); render();
-          downloadOutput(items.slice(), format);
+          downloadOutput(items.slice(), format, referenceText());
           showMessage("warning", DUPLICATE_MESSAGE);
           focusSoon(barcodeEl); return;
         }
-        downloadOutput(items.concat([result.item]), format);
+        downloadOutput(items.concat([result.item]), format, referenceText());
         if (removed) { render(); showMessage("warning", DUPLICATE_MESSAGE); }
       }
 
@@ -924,6 +983,7 @@
         toSubmit = dedupedSubmit.items;
         removeDuplicatesFromList();
         $("successNote").hidden = true;
+        var submittedReference = referenceText();
 
         submitting = true;
         clearMessage();
@@ -944,6 +1004,11 @@
           $("progressFill").style.width = "100%";
           submitting = false;
           lastSubmitted = toSubmit.slice();
+          lastSubmittedReference = submittedReference;
+          var successReference = $("successReference");
+          successReference.hidden = !lastSubmittedReference;
+          successReference.textContent = lastSubmittedReference
+            ? "Reference: " + lastSubmittedReference : "";
           items = []; editingIndex = null; clearFields(); render();
           $("successTitle").textContent =
             "Submitted " + toSubmit.length + (toSubmit.length === 1 ? " item" : " items");
@@ -983,6 +1048,10 @@
           clearMessage(); updateDownloadButtons();
         });
       });
+      referenceEl.addEventListener("input", updateFileNamePreview);
+      referenceEl.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); focusSoon(barcodeEl); }
+      });
       barcodeEl.addEventListener("keydown", function (e) {
         if (e.key === "Enter") { e.preventDefault(); focusSoon(rspEl); }
       });
@@ -1001,12 +1070,13 @@
       $("saveEditBtn").addEventListener("click", onSaveEdit);
       $("cancelEditBtn").addEventListener("click", cancelEdit);
       $("newEntryBtn").addEventListener("click", function () {
-        setView("entry"); render(); focusSoon(barcodeEl);
+        referenceEl.value = ""; lastSubmittedReference = "";
+        setView("entry"); render(); focusSoon(referenceEl);
       });
       $("downloadExcelBtn").addEventListener("click", function () { downloadCurrent("excel"); });
       $("downloadCsvBtn").addEventListener("click", function () { downloadCurrent("csv"); });
       function downloadSent(format) {
-        var removed = downloadOutput(lastSubmitted, format);
+        var removed = downloadOutput(lastSubmitted, format, lastSubmittedReference);
         if (removed) {
           var note = $("successNote");
           note.hidden = false;
@@ -1028,11 +1098,12 @@
         clearTimeout(discardTimer);
         discardArmed = false;
         $("discardBtn").textContent = "Discard All";
-        items = []; editingIndex = null; clearFields(); render(); focusSoon(barcodeEl);
+        items = []; editingIndex = null; clearFields();
+        referenceEl.value = ""; render(); focusSoon(referenceEl);
       });
 
       window.addEventListener("beforeunload", function (e) {
-        if (items.length > 0 || barcodeEl.value.trim()) {
+        if (items.length > 0 || barcodeEl.value.trim() || referenceEl.value.trim()) {
           e.preventDefault();
           e.returnValue = "";
         }
