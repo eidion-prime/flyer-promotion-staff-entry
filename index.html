@@ -68,34 +68,13 @@
       .install-bar{margin-top:1rem;display:grid;gap:.85rem;
         background:var(--surface);border:2px solid var(--amber);
         border-radius:var(--radius);padding:.85rem 1rem}
-      .install-row{display:flex;align-items:center;gap:.75rem}
-      .install-text{flex:1;min-width:0}
-      .install-title{margin:0;font-weight:800}
-      .install-note{margin:.15rem 0 0;color:var(--dim);font-size:.88rem;font-weight:600}
-      .install-btn{height:3.5rem;flex-shrink:0;display:flex;align-items:center;gap:.5rem;
-        background:var(--amber);color:var(--on-amber);border:0;border-radius:var(--radius);
-        padding:0 1.1rem;font-size:1.05rem;font-weight:800}
-      .install-btn:active{opacity:.8}
-      .app-download-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
-      .apk-btn,.ios-btn{min-height:3.5rem;display:flex;align-items:center;justify-content:center;gap:.5rem;
+      .apk-btn{min-height:3.5rem;display:flex;align-items:center;justify-content:center;gap:.5rem;
         border-radius:var(--radius);padding:.5rem .75rem;font-size:1.05rem;font-weight:800;
-        text-decoration:none;text-align:center;line-height:1.15}
-      .apk-btn{background:var(--accent);color:var(--on-accent)}
-      .ios-btn{background:var(--text);color:var(--bg);border:0}
-      .apk-btn:active,.ios-btn:active{opacity:.8}
-      @media (max-width:380px){ .apk-btn,.ios-btn{font-size:.95rem;padding:.5rem} }
+        text-decoration:none;text-align:center;line-height:1.15;
+        background:var(--accent);color:var(--on-accent)}
+      .apk-btn:active{opacity:.8}
+      @media (max-width:380px){ .apk-btn{font-size:.95rem;padding:.5rem} }
       .apk-note{margin:-.35rem 0 0;color:var(--dim);font-size:.88rem;font-weight:600;text-align:center}
-      .install-help{border-top:1px solid var(--border);padding-top:.85rem}
-      .install-help-title{margin:0 0 .5rem;font-weight:800}
-      .install-help ol{margin:0;padding-left:1.4rem;display:grid;gap:.45rem;
-        font-weight:600;line-height:1.45}
-      .install-help b{font-weight:800}
-      .install-help .install-other{margin:.7rem 0 0;color:var(--dim);
-        font-size:.88rem;font-weight:600;line-height:1.45}
-      @media (max-width:380px){
-        .install-row{flex-direction:column;align-items:stretch}
-        .install-btn{justify-content:center}
-      }
 
       .ticket-row{display:flex;align-items:center;gap:.75rem;margin-top:1rem}
       .ticket{display:flex;align-items:center;gap:.75rem;background:var(--amber);color:var(--on-amber);
@@ -119,14 +98,11 @@
       #reference{font-family:inherit}
       .field-note{margin:.45rem 0 0;color:var(--dim);font-size:.88rem;font-weight:600;line-height:1.4}
       /* Once the first barcode entry starts (barcode focus/input or Scan),
-         the Reference window and the application download/install window
+         the Reference window and the application download window
          disappear so only entry remains. The reference value is kept for
          the output column and file name; a small summary line with an
          Edit reference button is the only trace left. Both windows come
-         back on Start New Entry / Discard All. The body class wins over
-         the install script's own hidden toggling, so a late
-         beforeinstallprompt cannot bring the install window back
-         mid-entry. */
+         back on Start New Entry / Discard All. */
       body.entry-started #installBar,
       body.entry-started #referenceField{display:none !important}
       body.entry-started.reference-editing #referenceField{display:block !important}
@@ -245,59 +221,14 @@
 
       <!-- Entry view -->
       <div id="entryView">
-        <!-- Always visible unless already installed / running standalone.
-             Android Chrome may offer one-tap install (beforeinstallprompt);
-             everywhere else, including iPhone Safari, tapping Install App
-             opens the step-by-step instructions below. -->
+        <!-- Android APK sits beside this file on the hosted staff site.
+             This is the only app download button. -->
         <div class="install-bar" id="installBar">
-          <div class="install-row">
-            <div class="install-text">
-              <p class="install-title">Install Flyer Promotion</p>
-              <p class="install-note" id="installNote">Add it to your home screen for one-tap entry.</p>
-            </div>
-            <button type="button" class="install-btn" id="installBtn"
-                    aria-expanded="false" aria-controls="installHelp">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
-              Install App
-            </button>
-          </div>
-          <!-- Android APK sits beside this file on the hosted staff site.
-               Apple does not allow a downloadable iOS app file like an APK,
-               so the iOS App button opens the Safari install steps below. -->
-          <div class="app-download-grid">
-            <a class="apk-btn" href="Flyer_Promo.apk" download>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
-              Download Android APK
-            </a>
-            <button type="button" class="ios-btn" id="iosAppBtn"
-                    aria-expanded="false" aria-controls="installHelp">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
-              iOS App
-            </button>
-          </div>
-          <p class="apk-note">Android: download the APK, then tap the file to install. iPhone: tap <b>iOS App</b> — Apple doesn't allow a downloadable app file, so it installs from Safari instead.</p>
-          <div class="install-help" id="installHelp" hidden>
-            <div id="installHelpAndroid">
-              <p class="install-help-title">Install on Android</p>
-              <ol>
-                <li>Open this page in <b>Chrome</b>.</li>
-                <li>Tap the <b>⋮ menu</b> at the top right.</li>
-                <li>Tap <b>Install app</b> (or <b>Add to Home screen</b>), then <b>Install</b>.</li>
-              </ol>
-            </div>
-            <div id="installHelpIos">
-              <p class="install-help-title">Install the iOS App on iPhone</p>
-              <ol>
-                <li>Open this page in <b>Safari</b>.</li>
-                <li>Tap the <b>Share</b> button (square with an arrow pointing up).</li>
-                <li>Scroll down and tap <b>Add to Home Screen</b>, then tap <b>Add</b>.</li>
-                <li>Tap the <b>Flyer Promotion</b> icon on your home screen — it opens full-screen like an app.</li>
-              </ol>
-            </div>
-            <p class="install-other" id="installHelpOther">
-              The <b>Flyer Promotion</b> icon will appear on your home screen and open full-screen like an app.
-            </p>
-          </div>
+          <a class="apk-btn" href="Flyer_Promo.apk" download>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+            Download Android APK
+          </a>
+          <p class="apk-note">Android: download the APK, then tap the file to install.</p>
         </div>
 
         <div class="ticket-row">
@@ -501,11 +432,11 @@
       /* ---------- setup windows disappear once entry starts ----------
          After the reference is written, starting the first barcode
          (barcode focus/input, or tapping Scan) hides the Reference
-         window and the application download/install window, leaving
+         window and the application download window, leaving
          only entry. referenceEl.value is never cleared by hiding, so
          the Reference column and file name keep it. A small summary
          line stays, with Edit reference to bring the Reference window
-         back on its own (the install window stays hidden); going back
+         back on its own (the download window stays hidden); going back
          to the barcode hides it again. Start New Entry and Discard All
          restore both windows for the next submission. */
       function updateReferenceSummary() {
@@ -517,11 +448,6 @@
       function hideSetupWindows() {
         document.body.classList.add("entry-started");
         document.body.classList.remove("reference-editing");
-        /* Close any open install instructions too, so they are not
-           still open when the install window returns on reset. */
-        $("installHelp").hidden = true;
-        $("installBtn").setAttribute("aria-expanded", "false");
-        $("iosAppBtn").setAttribute("aria-expanded", "false");
         updateReferenceSummary();
       }
       function showSetupWindows() {
@@ -1060,7 +986,7 @@
         el.addEventListener("input", clearMessage);
       });
       /* Starting the first barcode makes the Reference window and the
-         application download/install window disappear. Focus covers
+         application download window disappear. Focus covers
          tapping into the field and pressing Enter in Reference (which
          moves focus here); input covers typing/pasting into an
          already-focused field. Scan is handled in openScanner(). */
@@ -1870,145 +1796,17 @@
     <script>
       "use strict";
 
-      /* ---------- installable app (PWA) ----------
-         manifest.webmanifest, sw.js and icon-192.png are hosted beside
-         this file. Registration failures (e.g. a preview without those
-         files) are ignored so entry, scanning and download never break. */
-
-      (function () {
-        var installBar = document.getElementById("installBar");
-        var installBtn = document.getElementById("installBtn");
-        var iosAppBtn = document.getElementById("iosAppBtn");
-        var installNote = document.getElementById("installNote");
-        var installHelp = document.getElementById("installHelp");
-        var helpOverride = null; /* "ios" when opened from the iOS App button */
-        var deferredPrompt = null;
-        var installed = false;
-
-        /* iPhone/iPad Safari never fires beforeinstallprompt, so the bar
-           must not depend on it: it stays visible for everyone who has not
-           installed yet, and the button falls back to instructions. */
-        var ua = window.navigator.userAgent || "";
-        var isIos = /iPhone|iPad|iPod/.test(ua) ||
-          (window.navigator.platform === "MacIntel" &&
-           window.navigator.maxTouchPoints > 1);
-        var isAndroid = /Android/.test(ua);
-
-        function isStandalone() {
-          return (window.matchMedia &&
-                  window.matchMedia("(display-mode: standalone)").matches) ||
-                 window.navigator.standalone === true;
-        }
-
-        function setHelpOpen(open) {
-          installHelp.hidden = !open;
-          installBtn.setAttribute("aria-expanded", String(open));
-          iosAppBtn.setAttribute("aria-expanded",
-            String(open && helpOverride === "ios"));
-        }
-
-        function applyHelpSections() {
-          /* Show the steps for this device; both when the device is
-             neither Android nor iOS (e.g. a desktop browser). The iOS
-             App button forces the iPhone steps on any device. */
-          document.getElementById("installHelpAndroid").hidden =
-            helpOverride === "ios" ? true : isIos;
-          document.getElementById("installHelpIos").hidden =
-            helpOverride === "ios" ? false : isAndroid;
-        }
-
-        function updateInstallBar() {
-          installBar.hidden = installed || isStandalone();
-          if (installBar.hidden) { setHelpOpen(false); return; }
-          applyHelpSections();
-          installNote.textContent = deferredPrompt
-            ? "Tap Install App to add Flyer Promotion to your home screen."
-            : isIos
-              ? "On iPhone: tap Install App, then follow the Safari steps."
-              : isAndroid
-                ? "On Android: tap Install App to add it to your home screen."
-                : "Add it to your home screen for one-tap entry.";
-        }
-
-        window.addEventListener("beforeinstallprompt", function (e) {
-          e.preventDefault(); /* our Install App button triggers it */
-          deferredPrompt = e;
-          setHelpOpen(false);
-          updateInstallBar();
+      /* ---------- service worker ----------
+         sw.js is hosted beside this file on the staff site.
+         Registration failures (e.g. a preview without that file) are
+         ignored so entry, scanning and download never break. */
+      if ("serviceWorker" in navigator &&
+          (window.location.protocol === "https:" ||
+           window.location.protocol === "http:")) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("sw.js").catch(function () {});
         });
-
-        /* iOS App: Apple allows no downloadable app file, so this opens
-           the iPhone Safari install steps (Share > Add to Home Screen). */
-        iosAppBtn.addEventListener("click", function () {
-          if (!installHelp.hidden && helpOverride === "ios") {
-            helpOverride = null;
-            applyHelpSections();
-            setHelpOpen(false);
-            return;
-          }
-          helpOverride = "ios";
-          applyHelpSections();
-          setHelpOpen(true);
-          installHelp.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        });
-
-        installBtn.addEventListener("click", function () {
-          if (!deferredPrompt) {
-            /* No one-tap install on this browser (iPhone Safari, or
-               Android before Chrome offers it): show the steps. */
-            var willOpen = installHelp.hidden || helpOverride === "ios";
-            helpOverride = null;
-            applyHelpSections();
-            setHelpOpen(willOpen);
-            if (!installHelp.hidden) {
-              installHelp.scrollIntoView({ block: "nearest", behavior: "smooth" });
-            }
-            return;
-          }
-          var promptEvent = deferredPrompt;
-          deferredPrompt = null; /* a prompt event can only be used once */
-          helpOverride = null;
-          applyHelpSections();
-          setHelpOpen(false);
-          updateInstallBar();
-          /* Show the browser's own install sheet via the
-             beforeinstallprompt event's method. */
-          var showInstallPrompt = promptEvent.prompt.bind(promptEvent);
-          showInstallPrompt();
-          if (promptEvent.userChoice) {
-            promptEvent.userChoice.then(function (choice) {
-              updateInstallBar();
-              /* Dismissed the system prompt: leave the manual steps
-                 open so staff can still install from the menu. */
-              if (choice && choice.outcome !== "accepted" && !installBar.hidden) {
-                setHelpOpen(true);
-              }
-            }).catch(function () {});
-          }
-        });
-
-        window.addEventListener("appinstalled", function () {
-          deferredPrompt = null;
-          installed = true;
-          updateInstallBar();
-        });
-
-        if (window.matchMedia) {
-          var standaloneQuery = window.matchMedia("(display-mode: standalone)");
-          if (standaloneQuery.addEventListener) {
-            standaloneQuery.addEventListener("change", updateInstallBar);
-          }
-        }
-        updateInstallBar();
-
-        if ("serviceWorker" in navigator &&
-            (window.location.protocol === "https:" ||
-             window.location.protocol === "http:")) {
-          window.addEventListener("load", function () {
-            navigator.serviceWorker.register("sw.js").catch(function () {});
-          });
-        }
-      })();
+      }
     </script>
   </body>
 </html>
