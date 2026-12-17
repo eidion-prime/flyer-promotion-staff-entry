@@ -5,7 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Flyer Promotion staff entry: scan or type barcode, enter VAT RSP, add items with Next Item, then Submit." />
-    <link rel="icon" href="data:," />
+    <!-- Installable app (PWA): manifest.webmanifest, sw.js and icon-192.png
+         sit beside this file on the hosted staff site. -->
+    <meta name="theme-color" content="#0b6e2f" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0d130f" />
+    <meta name="application-name" content="Flyer Promotion" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Flyer Promo" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icon-192.png" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
     <title>Flyer Promotion Staff Entry</title>
     <!-- ZXing (classic UMD build) is loaded lazily by loadZxing() below for
          camera barcode decoding where the browser has no built-in
@@ -40,6 +51,21 @@
       main{max-width:42rem;margin:0 auto;padding:0 1rem 2rem}
       h1{font-size:1.45rem;font-weight:800;margin:1.1rem 0 .15rem;letter-spacing:-.01em}
       .sub{margin:0;color:var(--dim);font-weight:600;font-size:.95rem}
+
+      .install-bar{margin-top:1rem;display:flex;align-items:center;gap:.75rem;
+        background:var(--surface);border:1px solid var(--border);
+        border-radius:var(--radius);padding:.85rem 1rem}
+      .install-text{flex:1;min-width:0}
+      .install-title{margin:0;font-weight:800}
+      .install-note{margin:.15rem 0 0;color:var(--dim);font-size:.88rem;font-weight:600}
+      .install-btn{height:3.5rem;flex-shrink:0;display:flex;align-items:center;gap:.5rem;
+        background:var(--amber);color:var(--on-amber);border:0;border-radius:var(--radius);
+        padding:0 1.1rem;font-size:1.05rem;font-weight:800}
+      .install-btn:active{opacity:.8}
+      @media (max-width:380px){
+        .install-bar{flex-direction:column;align-items:stretch}
+        .install-btn{justify-content:center}
+      }
 
       .ticket-row{display:flex;align-items:center;gap:.75rem;margin-top:1rem}
       .ticket{display:flex;align-items:center;gap:.75rem;background:var(--amber);color:var(--on-amber);
@@ -167,6 +193,19 @@
 
       <!-- Entry view -->
       <div id="entryView">
+        <!-- Shown only when the browser offers installation
+             (beforeinstallprompt) and the app is not already installed. -->
+        <div class="install-bar" id="installBar" hidden>
+          <div class="install-text">
+            <p class="install-title">Install Flyer Promotion</p>
+            <p class="install-note">Eidion staff app — add it to your home screen for one-tap entry.</p>
+          </div>
+          <button type="button" class="install-btn" id="installBtn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+            Install App
+          </button>
+        </div>
+
         <div class="ticket-row">
           <div class="ticket" aria-label="Items added">
             <span class="n" id="ticketCount">0</span>
@@ -1462,6 +1501,70 @@
       /* Warm the scanner library in the background (non-blocking) so the
          first Scan tap on iPhone Safari opens the camera immediately. */
       loadZxing().catch(function () {});
+    </script>
+    <script>
+      "use strict";
+
+      /* ---------- installable app (PWA) ----------
+         manifest.webmanifest, sw.js and icon-192.png are hosted beside
+         this file. Registration failures (e.g. a preview without those
+         files) are ignored so entry, scanning and download never break. */
+
+      (function () {
+        var installBar = document.getElementById("installBar");
+        var installBtn = document.getElementById("installBtn");
+        var deferredPrompt = null;
+
+        function isStandalone() {
+          return (window.matchMedia &&
+                  window.matchMedia("(display-mode: standalone)").matches) ||
+                 window.navigator.standalone === true;
+        }
+
+        function updateInstallBar() {
+          installBar.hidden = !(deferredPrompt && !isStandalone());
+        }
+
+        window.addEventListener("beforeinstallprompt", function (e) {
+          e.preventDefault(); /* show our own Install App button instead */
+          deferredPrompt = e;
+          updateInstallBar();
+        });
+
+        installBtn.addEventListener("click", function () {
+          if (!deferredPrompt) { updateInstallBar(); return; }
+          var promptEvent = deferredPrompt;
+          deferredPrompt = null; /* a prompt event can only be used once */
+          updateInstallBar();
+          promptEvent.prompt();
+          if (promptEvent.userChoice) {
+            promptEvent.userChoice.then(function () {
+              updateInstallBar();
+            }).catch(function () {});
+          }
+        });
+
+        window.addEventListener("appinstalled", function () {
+          deferredPrompt = null;
+          updateInstallBar();
+        });
+
+        if (window.matchMedia) {
+          var standaloneQuery = window.matchMedia("(display-mode: standalone)");
+          if (standaloneQuery.addEventListener) {
+            standaloneQuery.addEventListener("change", updateInstallBar);
+          }
+        }
+        updateInstallBar();
+
+        if ("serviceWorker" in navigator &&
+            (window.location.protocol === "https:" ||
+             window.location.protocol === "http:")) {
+          window.addEventListener("load", function () {
+            navigator.serviceWorker.register("sw.js").catch(function () {});
+          });
+        }
+      })();
     </script>
   </body>
 </html>
