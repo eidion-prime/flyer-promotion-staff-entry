@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="Flyer Promotion staff entry: scan or type barcode, enter VAT RSP, add items with Next Item, then Submit." />
+    <meta name="description" content="Flyer Promotion: scan or type barcode, enter VAT RSP, add items with Next Item, then Submit." />
     <!-- Installable app (PWA): manifest.webmanifest, sw.js and icon-192.png
          sit beside this file on the hosted staff site. -->
     <meta name="theme-color" content="#0b6e2f" />
@@ -12,12 +12,12 @@
     <meta name="application-name" content="Flyer Promotion" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Flyer Promo" />
+    <meta name="apple-mobile-web-app-title" content="Flyer Promotion" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icon-192.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
-    <title>Flyer Promotion Staff Entry</title>
+    <title>Flyer Promotion</title>
     <!-- ZXing (classic UMD build) is loaded lazily by loadZxing() below for
          camera barcode decoding where the browser has no built-in
          BarcodeDetector, notably iPhone Safari. It is not a blocking head
@@ -205,8 +205,8 @@
   </head>
   <body>
     <main>
-      <h1>Flyer Promotion Entry</h1>
-      <p class="sub">For staff: add each promotion item, then Submit.</p>
+      <h1>Flyer Promotion</h1>
+      <p class="sub">Add each promotion item, then Submit.</p>
 
       <!-- Entry view -->
       <div id="entryView">
@@ -217,8 +217,8 @@
         <div class="install-bar" id="installBar">
           <div class="install-row">
             <div class="install-text">
-              <p class="install-title">Install Flyer Promotion App</p>
-              <p class="install-note" id="installNote">Eidion staff app — add it to your home screen for one-tap entry.</p>
+              <p class="install-title">Install Flyer Promotion</p>
+              <p class="install-note" id="installNote">Add it to your home screen for one-tap entry.</p>
             </div>
             <button type="button" class="install-btn" id="installBtn"
                     aria-expanded="false" aria-controls="installHelp">
@@ -256,11 +256,11 @@
                 <li>Open this page in <b>Safari</b>.</li>
                 <li>Tap the <b>Share</b> button (square with an arrow pointing up).</li>
                 <li>Scroll down and tap <b>Add to Home Screen</b>, then tap <b>Add</b>.</li>
-                <li>Tap the <b>Flyer Promo</b> icon on your home screen — it opens full-screen like an app.</li>
+                <li>Tap the <b>Flyer Promotion</b> icon on your home screen — it opens full-screen like an app.</li>
               </ol>
             </div>
             <p class="install-other" id="installHelpOther">
-              The <b>Flyer Promo</b> icon will appear on your home screen and open full-screen like an app.
+              The <b>Flyer Promotion</b> icon will appear on your home screen and open full-screen like an app.
             </p>
           </div>
         </div>
@@ -1748,12 +1748,12 @@
           if (installBar.hidden) { setHelpOpen(false); return; }
           applyHelpSections();
           installNote.textContent = deferredPrompt
-            ? "Tap Install App to add the Eidion staff app to your home screen."
+            ? "Tap Install App to add Flyer Promotion to your home screen."
             : isIos
               ? "On iPhone: tap Install App, then follow the Safari steps."
               : isAndroid
                 ? "On Android: tap Install App to add it to your home screen."
-                : "Eidion staff app — add it to your home screen for one-tap entry.";
+                : "Add it to your home screen for one-tap entry.";
         }
 
         window.addEventListener("beforeinstallprompt", function (e) {
