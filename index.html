@@ -154,8 +154,6 @@
       .item-barcode{margin:0;font-family:ui-monospace,Menlo,monospace;font-size:1rem;font-weight:700;
         white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .item-detail{margin:0;color:var(--dim);font-size:.85rem;font-weight:600}
-      .dup{background:var(--amber);color:var(--on-amber);border-radius:4px;padding:.1rem .4rem;
-        font-size:.72rem;font-weight:800;margin-left:.5rem}
       .small-btn{min-height:2.75rem;display:inline-flex;align-items:center;gap:.35rem;
         border:2px solid var(--border);background:var(--surface);color:var(--text);
         border-radius:10px;padding:0 .55rem;font-size:.88rem;font-weight:700}
@@ -167,6 +165,7 @@
         border-radius:var(--radius);padding:1.5rem 1rem;text-align:center}
       .panel h2{margin:.75rem 0 .35rem;font-size:1.35rem;font-weight:800}
       .panel p{margin:0;color:var(--dim);font-weight:600}
+      .panel .msg{margin-top:1rem;text-align:left;color:var(--text)}
       .check-badge{width:4.5rem;height:4.5rem;margin:0 auto;border-radius:999px;
         background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center}
       .progress-track{height:.8rem;border-radius:999px;background:var(--surface-alt);overflow:hidden;margin:1.1rem 0 .6rem}
@@ -341,7 +340,7 @@
                 CSV
               </button>
             </div>
-            <p class="output-note">Barcode | RSPPromotion | QTYPerInvoice — the items in this list, plus the item currently typed if filled. Excel sheet name: Sheet1.</p>
+            <p class="output-note">Barcode | RSPPromotion | QTYPerInvoice — the items in this list, plus the item currently typed if filled. Excel sheet name: Sheet1. Duplicate barcodes are removed automatically — only one entry per barcode is kept.</p>
           </div>
           <p class="empty" id="emptyNote">
             No items yet. Scan or type a barcode, enter the VAT RSP, then tap Next Item —
@@ -369,6 +368,7 @@
           </div>
           <h2 id="successTitle">Submitted</h2>
           <p>Your items have been received. Thank you.</p>
+          <p class="msg warning" id="successNote" role="alert" hidden></p>
           <ul class="sent-list" id="sentList"></ul>
           <div class="download-grid">
             <button type="button" class="download-btn btn-download" id="sentExcelBtn">
@@ -432,7 +432,6 @@
       var items = [];           // {barcode:string, rsp:number, qty:number}
       var lastSubmitted = [];   // items from the latest successful Submit, for output download
       var editingIndex = null;
-      var duplicatePending = "";
       var discardArmed = false;
       var discardTimer = null;
       var submitting = false;
@@ -474,17 +473,38 @@
         };
       }
 
-      function duplicateWarning(code, againLabel) {
-        if (duplicatePending === code) return false;
-        duplicatePending = code;
-        showMessage("warning",
-          "Barcode " + code + " is already in this list. Tap " + againLabel + " again to add it anyway.");
-        return true;
+      /* Duplicate barcodes are removed automatically: only the first
+         entry per barcode is kept, in the list, in Submit and in
+         Download Output. There is no "add it anyway" path. */
+      var DUPLICATE_MESSAGE = "Duplicate barcode removed";
+
+      function dedupeItems(list) {
+        var seen = {}, unique = [], removed = 0;
+        list.forEach(function (item) {
+          if (seen[item.barcode]) { removed += 1; return; }
+          seen[item.barcode] = true;
+          unique.push(item);
+        });
+        return { items: unique, removed: removed };
+      }
+
+      /* Clean any duplicates already sitting in the list itself.
+         Returns how many were removed. Callers show DUPLICATE_MESSAGE. */
+      function removeDuplicatesFromList() {
+        var result = dedupeItems(items);
+        if (result.removed) items = result.items;
+        return result.removed;
+      }
+
+      function barcodeInList(code, exceptIndex) {
+        return items.some(function (i, idx) {
+          return idx !== exceptIndex && i.barcode === code;
+        });
       }
 
       function clearFields() {
         barcodeEl.value = ""; rspEl.value = ""; qtyEl.value = "";
-        duplicatePending = ""; clearMessage();
+        clearMessage();
       }
 
       function render() {
@@ -500,9 +520,6 @@
         $("mainActions").hidden = editingIndex !== null;
         $("editActions").hidden = editingIndex === null;
         updateDownloadButtons();
-
-        var counts = {};
-        items.forEach(function (i) { counts[i.barcode] = (counts[i.barcode] || 0) + 1; });
 
         var list = $("itemList");
         list.innerHTML = "";
@@ -520,11 +537,6 @@
           var d = document.createElement("p");
           d.className = "item-detail";
           d.textContent = "VAT RSP " + fmtMoney(item.rsp) + " · QTY " + fmtQty(item.qty);
-          if (counts[item.barcode] > 1) {
-            var dup = document.createElement("span");
-            dup.className = "dup"; dup.textContent = "Duplicate";
-            d.appendChild(dup);
-          }
           main.appendChild(b); main.appendChild(d);
 
           var editBtn = document.createElement("button");
@@ -545,10 +557,17 @@
       function onNextItem() {
         var result = parseFields();
         if (!result.ok) { showMessage("error", result.text); focusSoon(result.field); return; }
-        if (items.some(function (i) { return i.barcode === result.item.barcode; }) &&
-            duplicateWarning(result.item.barcode, "Next Item")) return;
+        var removed = removeDuplicatesFromList();
+        if (barcodeInList(result.item.barcode, -1)) {
+          /* Same barcode again: the new entry is removed, the first stays. */
+          clearFields(); render();
+          showMessage("warning", DUPLICATE_MESSAGE);
+          focusSoon(barcodeEl); return;
+        }
         items.push(result.item);
-        clearFields(); render(); focusSoon(barcodeEl);
+        clearFields(); render();
+        if (removed) showMessage("warning", DUPLICATE_MESSAGE);
+        focusSoon(barcodeEl);
       }
 
       function startEdit(index) {
@@ -558,7 +577,7 @@
         barcodeEl.value = item.barcode;
         rspEl.value = fmtQty(item.rsp);
         qtyEl.value = item.qty === 0 ? "" : fmtQty(item.qty);
-        duplicatePending = ""; clearMessage(); render();
+        clearMessage(); render();
         window.scrollTo({ top: 0, behavior: "smooth" });
         focusSoon(barcodeEl);
       }
@@ -571,11 +590,22 @@
         if (editingIndex === null) return;
         var result = parseFields();
         if (!result.ok) { showMessage("error", result.text); focusSoon(result.field); return; }
-        var self = editingIndex;
-        if (items.some(function (i, idx) { return idx !== self && i.barcode === result.item.barcode; }) &&
-            duplicateWarning(result.item.barcode, "Save Item")) return;
+        if (barcodeInList(result.item.barcode, editingIndex)) {
+          /* Edited into a barcode already in the list: remove this
+             duplicate entry and keep the original one. */
+          items.splice(editingIndex, 1);
+          editingIndex = null;
+          removeDuplicatesFromList();
+          clearFields(); render();
+          showMessage("warning", DUPLICATE_MESSAGE);
+          focusSoon(barcodeEl); return;
+        }
         items[editingIndex] = result.item;
-        editingIndex = null; clearFields(); render(); focusSoon(barcodeEl);
+        editingIndex = null;
+        var removed = removeDuplicatesFromList();
+        clearFields(); render();
+        if (removed) showMessage("warning", DUPLICATE_MESSAGE);
+        focusSoon(barcodeEl);
       }
 
       function deleteItem(index) {
@@ -769,7 +799,9 @@
       }
 
       function downloadOutput(list, format) {
-        if (!list.length) return;
+        var deduped = dedupeItems(list);
+        list = deduped.items;
+        if (!list.length) return deduped.removed;
         if (format === "csv") {
           var lines = ["Barcode,RSPPromotion,QTYPerInvoice"];
           list.forEach(function (item) {
@@ -783,6 +815,7 @@
             { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
             outputFilename("xlsx"));
         }
+        return deduped.removed;
       }
 
       function downloadCurrent(format) {
@@ -792,16 +825,27 @@
           return;
         }
         if (fieldsBlank()) {
+          var removedBlank = removeDuplicatesFromList();
           if (items.length === 0) {
             showMessage("error", "Add an item first: scan or type a barcode and enter the VAT RSP.");
             focusSoon(barcodeEl); return;
           }
           downloadOutput(items.slice(), format);
+          if (removedBlank) { render(); showMessage("warning", DUPLICATE_MESSAGE); }
           return;
         }
         var result = parseFields();
         if (!result.ok) { showMessage("error", result.text); focusSoon(result.field); return; }
+        var removed = removeDuplicatesFromList();
+        if (barcodeInList(result.item.barcode, -1)) {
+          /* Typed item duplicates the list: remove it, download the rest. */
+          clearFields(); render();
+          downloadOutput(items.slice(), format);
+          showMessage("warning", DUPLICATE_MESSAGE);
+          focusSoon(barcodeEl); return;
+        }
         downloadOutput(items.concat([result.item]), format);
+        if (removed) { render(); showMessage("warning", DUPLICATE_MESSAGE); }
       }
 
       /* ---------- submission to the Google Form backend ---------- */
@@ -856,10 +900,17 @@
         } else {
           var result = parseFields();
           if (!result.ok) { showMessage("error", result.text); focusSoon(result.field); return; }
-          if (items.some(function (i) { return i.barcode === result.item.barcode; }) &&
-              duplicateWarning(result.item.barcode, "Submit")) return;
           toSubmit = items.concat([result.item]);
         }
+
+        /* Remove duplicates before sending: one entry per barcode.
+           The list itself is cleaned too, so a retry after a failed
+           send cannot send a duplicate either. */
+        var dedupedSubmit = dedupeItems(toSubmit);
+        var duplicatesRemoved = dedupedSubmit.removed;
+        toSubmit = dedupedSubmit.items;
+        removeDuplicatesFromList();
+        $("successNote").hidden = true;
 
         submitting = true;
         clearMessage();
@@ -883,6 +934,9 @@
           items = []; editingIndex = null; clearFields(); render();
           $("successTitle").textContent =
             "Submitted " + toSubmit.length + (toSubmit.length === 1 ? " item" : " items");
+          var successNote = $("successNote");
+          successNote.hidden = duplicatesRemoved === 0;
+          successNote.textContent = duplicatesRemoved ? DUPLICATE_MESSAGE : "";
           var sentList = $("sentList");
           sentList.innerHTML = "";
           toSubmit.forEach(function (item) {
@@ -902,10 +956,10 @@
           setView("entry");
           render();
           /* The list stays intact so staff can retry. */
-          showMessage("error", sent > 0
+          showMessage("error", (duplicatesRemoved ? DUPLICATE_MESSAGE + ". " : "") + (sent > 0
             ? "Sending stopped after " + sent + " of " + toSubmit.length +
               " items. Your list is still here. Please tell your supervisor before tapping Submit again, so items are not sent twice."
-            : "Could not send. Check the internet connection, then tap Submit again. Your list is still here.");
+            : "Could not send. Check the internet connection, then tap Submit again. Your list is still here."));
         });
       }
 
@@ -913,7 +967,7 @@
 
       [barcodeEl, rspEl, qtyEl].forEach(function (el) {
         el.addEventListener("input", function () {
-          duplicatePending = ""; clearMessage(); updateDownloadButtons();
+          clearMessage(); updateDownloadButtons();
         });
       });
       barcodeEl.addEventListener("keydown", function (e) {
@@ -938,8 +992,16 @@
       });
       $("downloadExcelBtn").addEventListener("click", function () { downloadCurrent("excel"); });
       $("downloadCsvBtn").addEventListener("click", function () { downloadCurrent("csv"); });
-      $("sentExcelBtn").addEventListener("click", function () { downloadOutput(lastSubmitted, "excel"); });
-      $("sentCsvBtn").addEventListener("click", function () { downloadOutput(lastSubmitted, "csv"); });
+      function downloadSent(format) {
+        var removed = downloadOutput(lastSubmitted, format);
+        if (removed) {
+          var note = $("successNote");
+          note.hidden = false;
+          note.textContent = DUPLICATE_MESSAGE;
+        }
+      }
+      $("sentExcelBtn").addEventListener("click", function () { downloadSent("excel"); });
+      $("sentCsvBtn").addEventListener("click", function () { downloadSent("csv"); });
       $("discardBtn").addEventListener("click", function () {
         if (!discardArmed) {
           discardArmed = true;
@@ -1086,8 +1148,19 @@
         beep();
         stopScanner();
         scannerEl.hidden = true;
+        if (editingIndex === null && barcodeInList(cleaned, -1)) {
+          /* Scanned a barcode already in the list: remove the duplicate
+             straight away and stay ready for the next scan. While
+             editing, Save Item handles the duplicate instead, so the
+             edit fields are left untouched here. */
+          removeDuplicatesFromList();
+          clearFields(); render();
+          showMessage("warning", DUPLICATE_MESSAGE);
+          updateDownloadButtons();
+          focusSoon(barcodeEl);
+          return;
+        }
         barcodeEl.value = cleaned;
-        duplicatePending = "";
         showMessage("success",
           "Scanned " + formatLabel(formatName) + ": " + cleaned + " — now enter the VAT RSP.");
         updateDownloadButtons();
