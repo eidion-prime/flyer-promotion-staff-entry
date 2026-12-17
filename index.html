@@ -73,7 +73,9 @@
         text-decoration:none;text-align:center;line-height:1.15;
         background:var(--accent);color:var(--on-accent)}
       .apk-btn:active{opacity:.8}
-      @media (max-width:380px){ .apk-btn{font-size:.95rem;padding:.5rem} }
+      .apk-btn-row{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+      .update-btn{background:var(--amber);color:var(--on-amber)}
+      @media (max-width:380px){ .apk-btn{font-size:.95rem;padding:.5rem} .apk-btn-row{gap:.5rem} }
       .apk-note{margin:-.35rem 0 0;color:var(--dim);font-size:.88rem;font-weight:600;text-align:center}
 
       .ticket-row{display:flex;align-items:center;gap:.75rem;margin-top:1rem}
@@ -231,13 +233,24 @@
       <!-- Entry view -->
       <div id="entryView">
         <!-- Android APK sits beside this file on the hosted staff site.
-             This is the only app download button. -->
+             Download installs it the first time; Update App fetches the
+             latest APK (cache-busted, see the click handler below) so
+             Android installs the update over the old app. -->
         <div class="install-bar" id="installBar">
-          <a class="apk-btn" href="Flyer_Promo.apk" download>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
-            Download Android APK
-          </a>
-          <p class="apk-note">Android: download the APK, then tap the file to install.</p>
+          <div class="apk-btn-row">
+            <a class="apk-btn" href="Flyer_Promo.apk" download>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>
+              Download Android APK
+            </a>
+            <a class="apk-btn update-btn" id="updateAppBtn"
+               href="https://eidion-prime.github.io/flyer-promotion-staff-entry/Flyer_Promo.apk" download>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              Update App
+            </a>
+          </div>
+          <p class="apk-note">Android: download the APK, then tap the file to install.
+            Already have the app? Press Update App, open the downloaded file,
+            then tap Update / Install.</p>
         </div>
 
         <div class="ticket-row">
@@ -1070,6 +1083,17 @@
       }
 
       /* ---------- wiring ---------- */
+
+      /* Update App: always fetch the newest APK from the hosted staff
+         site, never a cached copy — the timestamp query makes every
+         press a fresh download. Opening that file lets Android install
+         the update over the old app, keeping it in place. */
+      $("updateAppBtn").addEventListener("click", function (e) {
+        e.preventDefault();
+        window.location.href =
+          "https://eidion-prime.github.io/flyer-promotion-staff-entry/Flyer_Promo.apk?v=" +
+          Date.now();
+      });
 
       [barcodeEl, rspEl, qtyEl].forEach(function (el) {
         el.addEventListener("input", clearMessage);
