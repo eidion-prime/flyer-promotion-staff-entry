@@ -27,6 +27,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Flyer Promotion" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- Warm the two Submit hosts while staff are still entering items,
+         so pressing Submit does not pay DNS + TLS setup first. -->
+    <link rel="preconnect" href="https://docs.google.com" />
+    <link rel="preconnect" href="https://script.google.com" />
+    <link rel="preconnect" href="https://script.googleusercontent.com" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icon-192.png" />
     <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
@@ -455,6 +460,7 @@
       var discardArmed = false;
       var discardTimer = null;
       var submitting = false;
+      var submitToken = 0; /* identifies the latest Submit, for late admin-folder updates */
 
       var $ = function (id) { return document.getElementById(id); };
       var barcodeEl = $("barcode"), rspEl = $("vatRsp"), qtyEl = $("qty");
@@ -492,6 +498,7 @@
         document.body.classList.add("entry-started");
         document.body.classList.remove("reference-editing");
         updateReferenceSummary();
+        warmSubmitConnections();
       }
       function showSetupWindows() {
         document.body.classList.remove("entry-started");
@@ -919,6 +926,23 @@
         return body;
       }
 
+      /* Re-warm the Submit hosts when entry starts (the head preconnects
+         may have gone idle during a long entry). Throttled; creating a
+         fresh preconnect link is enough to reopen the connection. */
+      var lastWarmAt = 0;
+      function warmSubmitConnections() {
+        var now = Date.now();
+        if (now - lastWarmAt < 20000) return;
+        lastWarmAt = now;
+        ["https://docs.google.com", "https://script.google.com",
+         "https://script.googleusercontent.com"].forEach(function (origin) {
+          var link = document.createElement("link");
+          link.rel = "preconnect";
+          link.href = origin;
+          document.head.appendChild(link);
+        });
+      }
+
       function postItem(item) {
         var controller = ("AbortController" in window) ? new AbortController() : null;
         var timer = controller ? setTimeout(function () { controller.abort(); }, 25000) : null;
@@ -927,6 +951,9 @@
           mode: "no-cors", /* Google Forms sends no CORS headers; response is opaque */
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: buildPayload(item).toString(),
+          /* keepalive lets the browser finish sending even if the page
+             is closed right after the success screen appears. */
+          keepalive: true,
           signal: controller ? controller.signal : undefined
         }).then(function () {
           if (timer) clearTimeout(timer);
@@ -944,17 +971,21 @@
       function postToAdminFolder(fileName, reference, list) {
         var controller = ("AbortController" in window) ? new AbortController() : null;
         var timer = controller ? setTimeout(function () { controller.abort(); }, 25000) : null;
+        var body = JSON.stringify({
+          fileName: fileName,
+          reference: reference,
+          items: list.map(function (item) {
+            return { barcode: item.barcode, rsp: item.rsp, qty: item.qty };
+          })
+        });
         return fetch(ADMIN_FOLDER_URL, {
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
-            fileName: fileName,
-            reference: reference,
-            items: list.map(function (item) {
-              return { barcode: item.barcode, rsp: item.rsp, qty: item.qty };
-            })
-          }),
+          body: body,
+          /* keepalive (64KB browser cap, so only for smaller bodies)
+             lets this finish even if the page closes after success. */
+          keepalive: body.length < 60000,
           signal: controller ? controller.signal : undefined
         }).then(function () {
           if (timer) clearTimeout(timer);
@@ -1003,32 +1034,104 @@
         var submittedFileName = outputFilename("xlsx", submittedReference);
 
         submitting = true;
+        var myToken = ++submitToken;
         clearMessage();
         setView("submitting");
+        $("progressText").textContent =
+          "Submitting " + toSubmit.length + (toSubmit.length === 1 ? " item…" : " items…");
+        $("progressFill").style.width = "0%";
 
-        var sent = 0;
-        var chain = Promise.resolve();
-        toSubmit.forEach(function (item, idx) {
-          chain = chain.then(function () {
+        /* Fast Submit: everything goes out at once, in parallel —
+           every item's Google Form post AND the admin-folder save
+           start together instead of one-by-one. Total wait is the
+           slowest single request, not the sum of all of them.
+           Success shows as soon as all item posts are in; the admin
+           save (usually the slowest) keeps running in the background
+           with keepalive and updates the success screen when it
+           lands. A failure there does not undo the form submission,
+           so it only adds a warning instead of failing Submit. */
+        var sent = 0, failed = 0;
+        var adminState = "pending"; /* pending | saved | failed */
+
+        function adminMetaText() {
+          return toSubmit.length + (toSubmit.length === 1 ? " item" : " items") +
+            (adminState === "failed"
+              ? " · could not save to the admin folder — please tell your supervisor"
+              : adminState === "saved"
+                ? " · saved in the admin folder under this exact name"
+                : " · saving in the admin folder…");
+        }
+        function buildSuccessWarnings() {
+          var warnings = [];
+          if (duplicatesRemoved) warnings.push(DUPLICATE_MESSAGE);
+          if (adminState === "failed") {
+            warnings.push("Submitted, but this file could not be saved " +
+              "to the admin folder. Please tell your supervisor.");
+          }
+          return warnings;
+        }
+        /* If the item posts fail, the parallel admin save may still
+           have landed — say so plainly, so staff do not blindly retry
+           and create a second copy. */
+        var submitFailed = false;
+        function failureMessageText() {
+          var adminNote = adminState === "saved"
+            ? " The file " + submittedFileName +
+              " is already saved in the admin folder."
+            : adminState === "pending"
+              ? " Saving " + submittedFileName + " to the admin folder…"
+              : "";
+          var base = sent > 0
+            ? "Only " + sent + " of " + toSubmit.length +
+              " items were sent. Your list is still here. Please tell your supervisor before tapping Submit again, so items are not sent twice."
+            : adminState === "saved"
+              ? "The items could not be sent, but the file is in the admin folder. Your list is still here. Please tell your supervisor before tapping Submit again, so items are not sent twice."
+              : "Could not send. Check the internet connection, then tap Submit again. Your list is still here.";
+          return (duplicatesRemoved ? DUPLICATE_MESSAGE + ". " : "") + base + adminNote;
+        }
+        /* Late admin-folder result: update the success screen (or the
+           failure message) in place, unless a newer submission has
+           already replaced it. */
+        function refreshAdminStatus() {
+          if (myToken !== submitToken) return;
+          if (!$("successView").hidden &&
+              lastSubmittedFileName === submittedFileName) {
+            $("successFileMeta").textContent = adminMetaText();
+            var warnings = buildSuccessWarnings();
+            var note = $("successNote");
+            note.hidden = warnings.length === 0;
+            note.textContent = warnings.join(" ");
+          } else if (submitFailed && !$("entryView").hidden &&
+                     /were sent|Could not send|could not be sent/.test(messageEl.textContent)) {
+            showMessage("error", failureMessageText());
+          }
+        }
+
+        /* Admin save starts first (it is normally the slowest), then
+           all item posts fire together. */
+        postToAdminFolder(submittedFileName, submittedReference, toSubmit)
+          .then(function () { adminState = "saved"; },
+                function () { adminState = "failed"; })
+          .then(refreshAdminStatus);
+
+        var itemPosts = toSubmit.map(function (item) {
+          return postItem(item).then(function () {
+            sent += 1;
+          }, function () {
+            failed += 1; /* recorded, not thrown: wait for every post
+                            to settle so the retry message is accurate */
+          }).then(function () {
+            var done = sent + failed;
             $("progressText").textContent =
-              "Submitting item " + (idx + 1) + " of " + toSubmit.length;
-            $("progressFill").style.width = Math.round((idx / toSubmit.length) * 100) + "%";
-            return postItem(item).then(function () { sent += 1; });
+              "Submitting… " + done + " of " + toSubmit.length +
+              (toSubmit.length === 1 ? " item" : " items");
+            $("progressFill").style.width =
+              Math.round((done / toSubmit.length) * 100) + "%";
           });
         });
 
-        /* Then save the whole submission to the admin folder as one
-           individual file under its exact name. A failure here does
-           not undo the form submission above, so it only adds a
-           warning on the success screen instead of failing Submit. */
-        var adminFolderFailed = false;
-        chain = chain.then(function () {
-          $("progressText").textContent = "Saving " + submittedFileName + " to the admin folder…";
-          return postToAdminFolder(submittedFileName, submittedReference, toSubmit)
-            .catch(function () { adminFolderFailed = true; });
-        });
-
-        chain.then(function () {
+        Promise.all(itemPosts).then(function () {
+          if (failed > 0) throw new Error("Some items could not be sent");
           $("progressFill").style.width = "100%";
           submitting = false;
           lastSubmitted = toSubmit.slice();
@@ -1039,23 +1142,17 @@
           successReference.textContent = lastSubmittedReference
             ? "Reference: " + lastSubmittedReference : "";
           $("successFileName").textContent = lastSubmittedFileName;
-          $("successFileMeta").textContent =
-            toSubmit.length + (toSubmit.length === 1 ? " item" : " items") +
-            (adminFolderFailed
-              ? " · could not save to the admin folder — please tell your supervisor"
-              : " · saved in the admin folder under this exact name");
+          /* May still read "saving in the admin folder…" — the admin
+             save runs in parallel and refreshAdminStatus() updates
+             this line (and any warning) the moment it lands. */
+          $("successFileMeta").textContent = adminMetaText();
           items = []; editingIndex = null; clearFields(); render();
           $("successTitle").textContent =
             "Submitted " + toSubmit.length + (toSubmit.length === 1 ? " item" : " items");
           var successNote = $("successNote");
-          var successWarnings = [];
-          if (duplicatesRemoved) successWarnings.push(DUPLICATE_MESSAGE);
-          if (adminFolderFailed) {
-            successWarnings.push("Submitted, but this file could not be saved " +
-              "to the admin folder. Please tell your supervisor.");
-          }
-          successNote.hidden = successWarnings.length === 0;
-          successNote.textContent = successWarnings.join(" ");
+          var warnings = buildSuccessWarnings();
+          successNote.hidden = warnings.length === 0;
+          successNote.textContent = warnings.join(" ");
           var sentList = $("sentList");
           sentList.innerHTML = "";
           toSubmit.forEach(function (item) {
@@ -1072,13 +1169,13 @@
           focusSoon($("newEntryBtn"));
         }).catch(function () {
           submitting = false;
+          submitFailed = true;
           setView("entry");
           render();
-          /* The list stays intact so staff can retry. */
-          showMessage("error", (duplicatesRemoved ? DUPLICATE_MESSAGE + ". " : "") + (sent > 0
-            ? "Sending stopped after " + sent + " of " + toSubmit.length +
-              " items. Your list is still here. Please tell your supervisor before tapping Submit again, so items are not sent twice."
-            : "Could not send. Check the internet connection, then tap Submit again. Your list is still here."));
+          /* The list stays intact so staff can retry. If the parallel
+             admin save is still running, refreshAdminStatus() updates
+             this message when it lands. */
+          showMessage("error", failureMessageText());
         });
       }
 
